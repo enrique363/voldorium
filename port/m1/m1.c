@@ -270,11 +270,40 @@ void sh4_loop_poll(SH4 *c)
 #define INFERNO_BOSS_COSTUME 2
 #define STAGE 0x8c25b8bcu			/* the fight's stage */
 #define CHAOS_STAGE 14
+#define BOSS_TEX 0x8c2717e4u		/* the boss flames' texture table (0x8c0c1040) */
+#define BOSS_TEX_SIZE 0x400u
 static u8 orig_slot[2], orig_player[2], orig_loading, boss_slot[2], boss_player[2], in_setup;
 static u32 setup_stage;
 
 static int costume_call(SH4 *c, u32 a, void (*f)(SH4 *))
 {
+	if (a == 0x8c0c1040u && c->r[4] >= PLAYERS && c->r[4] < PLAYERS + 2 * 0x86dcu)
+	{
+		/* the boss flames' textures (issue #30): this sets them up for a boss Inferno (r4 the
+		   player), in the player's own texture memory, but in ONE table (0x8c2717e4, 16 entries
+		   of 0x40) for both. With a picked boss form, Arcade preloads the final CPU Inferno as
+		   the boss too, then loads him again in a regular costume (the game never pits two
+		   bosses against each other): the table then points at the CPU's replaced textures and
+		   the player's flames show garbage. Each boss player's table is kept and put back when
+		   the other player loads as anything else. */
+		static u8 kept[2][BOSS_TEX_SIZE], have[2];
+		const u32 p = (c->r[4] - PLAYERS) / 0x86dc, pl = PLAYERS + p * 0x86dcu, q = p ^ 1, ql = PLAYERS + q * 0x86dcu;
+		f(c);
+		if (rd32(pl + 0x5c30) == INFERNO_SELECT_ID && rd32(pl + 0x5c38) == INFERNO_BOSS_COSTUME)
+		{
+			for (u32 i = 0; i < BOSS_TEX_SIZE; i += 4)
+				*(u32 *)&kept[p][i] = rd32(BOSS_TEX + i);
+			have[p] = 1;
+		}
+		else
+		{
+			have[p] = 0;
+			if (have[q] && rd32(ql + 0x5c30) == INFERNO_SELECT_ID && rd32(ql + 0x5c38) == INFERNO_BOSS_COSTUME)
+				for (u32 i = 0; i < BOSS_TEX_SIZE; i += 4)
+					wr32(BOSS_TEX + i, *(u32 *)&kept[q][i]);
+		}
+		return 1;
+	}
 	if (a == 0x8c0e39a8u)
 	{
 		const u32 st = rd32(SEL_STATE_PTR), pad = rd32(st);
