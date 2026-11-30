@@ -2,6 +2,13 @@
 
 All builds need your own legal disc dump of SoulCalibur (USA, T-1401N, V1.000); see the README.
 
+## Unreleased
+
+### Fixed
+- **Inferno's boss form in Arcade, Survival and Time Attack** (enrique363/voldorium#30): every
+  fight took place on the same stage, a leftover from before the first fight. Each fight now
+  gets the stage the game picks for that opponent.
+
 ## 1.2.3 (2026-11-24)
 
 ### Fixed

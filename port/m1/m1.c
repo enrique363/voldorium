@@ -270,7 +270,8 @@ void sh4_loop_poll(SH4 *c)
 #define INFERNO_BOSS_COSTUME 2
 #define STAGE 0x8c25b8bcu			/* the fight's stage */
 #define CHAOS_STAGE 14
-static u8 orig_slot[2], orig_player[2], orig_loading, boss_slot[2], boss_player[2];
+static u8 orig_slot[2], orig_player[2], orig_loading, boss_slot[2], boss_player[2], in_setup;
+static u32 setup_stage;
 
 static int costume_call(SH4 *c, u32 a, void (*f)(SH4 *))
 {
@@ -304,18 +305,33 @@ static int costume_call(SH4 *c, u32 a, void (*f)(SH4 *))
 		}
 		return 1;
 	}
+	if (a == 0x8c028660u && in_setup)
+	{
+		/* inside the fight setup: Arcade, Survival and Time Attack pick the next opponent and the
+		   stage here (0x8c095060, 0x8c01de60), so this is the stage to put back (issue #30) */
+		f(c);
+		setup_stage = rd32(STAGE);
+		return 1;
+	}
 	if (a == 0x8c039d60u)
 	{
 		/* fight setup: a boss Inferno on either side makes the stage Chaos (14); only the game's
-		   own boss (the CPU in Arcade's final battle) keeps that, a picked one leaves the stage */
-		const u32 before = rd32(STAGE);
+		   own boss (the CPU in Arcade's final battle) keeps that, a picked one leaves the stage the
+		   game chose: the one before the setup, or the one its opponent pick made */
+		setup_stage = rd32(STAGE);
+		const u32 pre = setup_stage;
+		in_setup = 1;
 		f(c);
+		in_setup = 0;
+		const u32 before = setup_stage;
 		int game_boss = 0;
 		for (u32 p = 0; p < 2; p++)
 		{
 			const u32 pl = PLAYERS + p * 0x86dcu;
 			game_boss |= rd32(pl + 0x5c30) == INFERNO_SELECT_ID && rd32(pl + 0x5c38) == INFERNO_BOSS_COSTUME && !boss_player[p];
 		}
+		if (getenv("M1_COSTUMELOG"))
+			printf("fight setup: stage %u, before setup %u, chosen %u, boss %u%u, game boss %d\n", rd32(STAGE), pre, before, boss_player[0], boss_player[1], game_boss);
 		if (rd32(STAGE) == CHAOS_STAGE && before != CHAOS_STAGE && !game_boss)
 			wr32(STAGE, before);
 		return 1;
