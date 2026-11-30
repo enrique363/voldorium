@@ -2,7 +2,7 @@
 
 All builds need your own legal disc dump of SoulCalibur (USA, T-1401N, V1.000); see the README.
 
-## Unreleased
+## 1.2.4 (2026-11-30)
 
 ### Fixed
 - **Inferno's boss form in Arcade, Survival and Time Attack** (enrique363/voldorium#30): every
