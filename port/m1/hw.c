@@ -346,12 +346,14 @@ static void vblank_in(void)
 	void video_record_vblank(void);
 	video_record_vblank();	/* M1_RECORD (render.c): one video frame per V Blank */
 	extern int m1_resim, m1_net_active;
+	int loading_fast(void);
 	{
 		/* The memory card save screen (game mode 53, on the way back to the main menu) runs up
 		   to 8 times as fast: frames that are neither shown, paced nor heard (as a GGPO
 		   re-simulation) run between shown ones. It held 2.5 s on screen: one 128-byte write to
 		   the card per frame, then a wait. The game runs exactly the same frames. Not in online
-		   matches (netplay.c owns m1_resim there) or with M1_SAVEFAST=0.
+		   matches (netplay.c owns m1_resim there) or with M1_SAVEFAST=0, and only with LOADING
+		   FAST: LOADING ORIGINAL keeps the Dreamcast's 2.5 s (issue #29).
 		   After each shown frame, unshown ones run for up to 9 ms (at most 7), so the screen
 		   keeps 60 FPS: a fixed 7 in 8 took 41 ms per shown frame on a Steam Deck, and the save
 		   screen moved at 24 FPS (issue #19). A fast PC still runs 8 to 1. The 9 ms start at
@@ -366,7 +368,7 @@ static void vblank_in(void)
 		if (on < 0)
 			on = !getenv("M1_NET") && !(getenv("M1_SAVEFAST") && !atoi(getenv("M1_SAVEFAST")));
 		const int announcing = rd32(0x8c25bad4) != 0xffffffffu && rd32(0x8c24a6d4) == 0xc;
-		if (on && m == 53 && !announcing && !m1_net_active)
+		if (on && m == 53 && !announcing && !m1_net_active && loading_fast())
 		{
 			/* M1_FAST (tests): the fixed 7 in 8, so runs stay the same from one to the next */
 			static int fixed = -1;

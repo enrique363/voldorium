@@ -339,7 +339,7 @@ closed.
 |---|---|---|---|---|
 | `[game]` | `disc` | path to a `.gdi` | | Your disc dump. Delete the line to be asked again. |
 | | `font` | file | | The Dreamcast system font (optional, `biosfont.bin`). |
-| | `loading` | `original`, `fast` | ✓ | Disc reads at the Dreamcast drive's speed, or instant. Online is always `original`. |
+| | `loading` | `original`, `fast` | ✓ | Disc reads at the Dreamcast drive's speed, or instant; `fast` also speeds up the memory card save screen. Online is always `original`. |
 | | `vmu` | file | | The memory card (default `vmu_a1.bin` next to the game). |
 | | `unlock_all` | `0`, `1` | | `1` unlocks everything offline: characters (no NEW labels), costumes, stages, extra modes, all 338 Art Gallery pictures and every Mission Battle chapter. Added to what your memory card holds and saved on it, so it stays unlocked after setting it back to `0` (back up `vmu_a1.bin` first to keep a copy without it). |
 | | `update_check` | `1`, `0` | | Asks the lobby server for a newer version at the main menu (sends only the version). |

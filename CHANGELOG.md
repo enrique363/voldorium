@@ -11,6 +11,9 @@ All builds need your own legal disc dump of SoulCalibur (USA, T-1401N, V1.000); 
 - **Inferno's boss form against Inferno** (enrique363/voldorium#30): in the final Arcade battle
   (or any fight with a regular Inferno loaded after a boss one), the boss form's flames were
   drawn as blocky squares. They now show normally.
+- **LOADING ORIGINAL and the memory card save screen** (enrique363/voldorium#29): the save
+  screen after a fight ("Saving SOULCALIBUR game data...") always ran 8 times as fast. It now
+  only does with LOADING FAST; with ORIGINAL it takes the Dreamcast's 2.5 s.
 
 ## 1.2.3 (2026-11-24)
 
