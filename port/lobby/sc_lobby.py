@@ -27,6 +27,13 @@ before 1.1.6 never ask: when one of their builds (RELEASE_BUILDS) is in the lobb
 release exists, its player list starts with a made-up entry, UPDATE NOW (the old game can only
 show a name of up to 12 letters there, as "Challenge UPDATE NOW."); a challenge to it is declined.
 
+Official releases only. The lobby serves only the builds of official Voldorium releases
+(OFFICIAL_BUILDS, the build keys of the release tags; add each new release's key before deploying
+it). Any other build (a fork, a changed or development build) gets a player list with one made-up
+entry, NOT OFFICIAL, and nothing else: it is never listed, matched or relayed. Forks run their own
+lobby (this file). SC_EXTRA_BUILDS (comma separated keys) admits test builds; SC_OFFICIAL_ONLY=0
+turns the check off (local tests).
+
 Usage counts. Once an hour (so far today) and at the end of each UTC day the log gets a "stats"
 line: game starts (update checks, 1.1.6 on) and Online Versus players, each as different players
 per version, lobby visits, and matches (direct or relay). A player is counted by a hash of its
@@ -85,8 +92,24 @@ RELEASE_BUILDS = {
     '065ec8255871': '1.1.0', '1804a88d98fa': '1.1.1', '86790e5f87d4': '1.1.2', 'ba6994650b69': '1.1.3',
     'b618f58aec4d': '1.1.4', 'c8671adb8ad2': '1.1.5',
 }
+# the build keys of every official release (the build prints "built Voldorium.exe (build <key>)"); the
+# lobby turns every other build away. Add the new key here with each release.
+OFFICIAL_BUILDS = dict(RELEASE_BUILDS, **{
+    '844cfcab6845': '1.1.6', '3e0058c9ac40': '1.1.7', '0f1bdea7c2d9': '1.1.8', 'c68706da5c48': '1.1.9',
+    '5e2ff59437e9': '1.1.10', 'cff407790e55': '1.2.0', 'c308016b454b': '1.2.1',
+    '60887bc482e2': '1.2.2-test1', '4bd03f68dc78': '1.2.2-test2', '383f470134f4': '1.2.2-test3',
+    '03fd933cfb64': '1.2.2-test4', 'bdf8c6a00ad7': '1.2.2-test5', '500ac7683a92': '1.2.2-test6',
+    '92c7333cd258': '1.2.2', '3eed11f9c084': '1.2.3', '91c8137ac6d2': '1.2.4', '7e1fdadb473f': '1.2.5',
+})
+OFFICIAL_ONLY = os.environ.get('SC_OFFICIAL_ONLY', '1') != '0'
+EXTRA_BUILDS = {b for b in os.environ.get('SC_EXTRA_BUILDS', '').split(',') if BUILD_RE.match(b)}
 NOTICE = [('fffffff0', 'UPDATE_NOW')]   # ids and names (_ = space; 12 letters at most)
-NOTICE_IDS = {i for i, _ in NOTICE}
+UNOFFICIAL = ('fffffff1', 'NOT_OFFICIAL')
+NOTICE_IDS = {i for i, _ in NOTICE} | {UNOFFICIAL[0]}
+
+
+def official(build):
+    return not OFFICIAL_ONLY or build in OFFICIAL_BUILDS or build in EXTRA_BUILDS
 
 
 def vtuple(v):
@@ -283,6 +306,14 @@ class Server:
                     self.build_version[build] = w[4]
                 self.stats.add(self.stats.starts, w[4], addr)
             return
+        if not official(build):
+            # a fork or changed build: only the NOT OFFICIAL entry, and a challenge to it declined
+            if verb == 'HELLO':
+                self.send(addr, 'SCL1 LIST %s,%s,0.0.0.0:1,-1' % UNOFFICIAL)
+                self.stats.add(self.stats.lobby, 'unofficial', addr)
+            elif verb == 'TO' and len(w) >= 6 and w[4] == UNOFFICIAL[0] and w[5] == 'CHAL':
+                self.send(addr, 'SCL1 FROM %s 0.0.0.0:1 DECLINE' % UNOFFICIAL[0])
+            return
         p = self.players.get(pid)
         if p is not None and (p.addr != addr or p.build != build):
             if verb != 'HELLO':
@@ -329,7 +360,7 @@ class Server:
                     self.finish_match(m)
 
     def version_of(self, build):
-        return RELEASE_BUILDS.get(build) or self.build_version.get(build) or 'other'
+        return OFFICIAL_BUILDS.get(build) or self.build_version.get(build) or 'other'
 
     def send_list(self, p):
         others = [o for o in self.players.values() if o.build == p.build and o.id != p.id]

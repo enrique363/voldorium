@@ -9,7 +9,7 @@ MODE=${1:-direct}; SECS=${2:-60}; WT=${3:-challenge}
 [ "$WT" = challenge ] && LT=accept || LT=challenge
 WIN_IP=$(wsl.exe -e sh -c "ip route | awk '/default/ {print \$3}'" | tr -d '\r')
 SRV_AT="$WIN_IP:7200"   # the address both reach; the server sees each side at its own address
-SC_LOBBY_PORT=7200 python -I "$PORT/lobby/sc_lobby.py" > "$OUT/lobby_server.txt" 2>&1 &
+SC_LOBBY_PORT=7200 SC_OFFICIAL_ONLY=0 python -I "$PORT/lobby/sc_lobby.py" > "$OUT/lobby_server.txt" 2>&1 &
 SRV=$!
 sleep 1
 RELAY=""; [ "$MODE" = relay ] && RELAY="M1_LOBBY_FORCE_RELAY=1"

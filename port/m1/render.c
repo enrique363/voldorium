@@ -744,15 +744,17 @@ static void vsync_apply(void)
 	if (vsync_want < 0)
 		vsync_want = !getenv("M1_VSYNC") || atoi(getenv("M1_VSYNC"));
 	const int fast = getenv("M1_FAST") != 0;
-	/* adaptive where the driver has it (-1, EXT_swap_control_tear): a frame that is late shows at
-	   once instead of waiting a whole refresh, which in a rollback match (re-simulated frames)
-	   would slow the game down; plain VSync otherwise */
+	/* online (M1_NET) adaptive where the driver has it (-1, EXT_swap_control_tear): a frame that
+	   is late shows at once instead of waiting a whole refresh, which in a rollback match
+	   (re-simulated frames) would slow the game down. Offline plain VSync: a late frame tore with
+	   adaptive, which VSYNC ON must never do (issue #31). */
+	const int online = getenv("M1_NET") != 0;
 	vsync_adaptive = 0;
 	vsync_on = 0;
 	char why[160] = "";
 	if (vsync_want && !fast)
 	{
-		vsync_adaptive = SDL_GL_SetSwapInterval(-1) == 0;
+		vsync_adaptive = online && SDL_GL_SetSwapInterval(-1) == 0;
 		vsync_on = vsync_adaptive || SDL_GL_SetSwapInterval(1) == 0;
 		if (!vsync_on)
 			snprintf(why, sizeof(why), ", the driver refused it: %s", SDL_GetError());

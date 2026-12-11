@@ -3,7 +3,9 @@
 Usage: python -I tests/lobby_server_test.py [host [port]]   (default: starts a local server on
 port 7200 and tests that; with a host, tests that server). Checks: both players list each other,
 a challenge reaches the other side, ACCEPT starts a match, failed punching gives a relay, and the
-relay forwards between the two registered addresses only; malformed input is ignored.
+relay forwards between the two registered addresses only; malformed input is ignored; a build
+that is not an official release only gets the NOT OFFICIAL entry. The fake players use build
+"test", which the local server admits with SC_EXTRA_BUILDS; a remote server must admit it too.
 """
 import os
 import socket
@@ -38,7 +40,7 @@ def main():
     port = int(sys.argv[2]) if len(sys.argv) > 2 else (7100 if host else 7200)
     server = None
     if not host:
-        env = dict(os.environ, SC_LOBBY_PORT=str(port))
+        env = dict(os.environ, SC_LOBBY_PORT=str(port), SC_EXTRA_BUILDS='test')
         server = subprocess.Popen([sys.executable, '-I', os.path.join(HERE, '..', 'lobby', 'sc_lobby.py')], env=env)
         time.sleep(1)
         host = '127.0.0.1'
@@ -51,6 +53,17 @@ def main():
         expect(b, 'SCL1 LIST aaaaaaaa,ALICE,')
         a.sendto(b'SCL1 test aaaaaaaa HELLO 25 ALICE', lobby)
         print('list ok:', expect(a, 'SCL1 LIST bbbbbbbb,BOB,'))
+        f = sock()                     # a fork's build: never listed, only NOT OFFICIAL
+        f.sendto(b'SCL1 forkbuild1 cccccccc HELLO 30 FORK', lobby)
+        lst = expect(f, 'SCL1 LIST ')
+        assert lst == 'SCL1 LIST fffffff1,NOT_OFFICIAL,0.0.0.0:1,-1', lst
+        f.sendto(b'SCL1 forkbuild1 cccccccc TO fffffff1 CHAL FORK', lobby)
+        expect(f, 'SCL1 FROM fffffff1 0.0.0.0:1 DECLINE')
+        f.sendto(b'SCL1 forkbuild1 cccccccc TO aaaaaaaa CHAL FORK', lobby)
+        a.sendto(b'SCL1 test aaaaaaaa HELLO 25 ALICE', lobby)
+        lst = expect(a, 'SCL1 LIST ')
+        assert 'cccccccc' not in lst and 'FORK' not in lst, lst
+        print('unofficial build turned away ok')
         a.sendto(b'SCL1 test aaaaaaaa TO bbbbbbbb CHAL ALICE', lobby)
         print('challenge ok:', expect(b, 'SCL1 FROM aaaaaaaa'))
         b.sendto(b'SCL1 test bbbbbbbb TO aaaaaaaa ACCEPT', lobby)

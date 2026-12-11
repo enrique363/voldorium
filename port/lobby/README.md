@@ -17,11 +17,23 @@
 
 The server answers the game's update check (`VERSION`, 1.1.6 on) with the newest release
 (`LATEST`). It learns that release from GitHub's releases API (`api.github.com`, outbound HTTPS,
-once an hour), so publishing a release on GitHub is enough: the server needs no change per
-release. `SC_LATEST=x.y.z` in the service's environment fixes the answer instead. Releases before
+once an hour), so the update notice needs no change per release (the build key does, see
+below). `SC_LATEST=x.y.z` in the service's environment fixes the answer instead. Releases before
 1.1.6 never ask; while a newer release exists, the player lists sent to their build keys
 (`RELEASE_BUILDS`) start with a made-up entry, UPDATE NOW (those versions can only show a name of
 up to 12 letters, as "Challenge UPDATE NOW."), and a challenge to it is declined.
+
+## Official releases only
+
+The lobby serves only official Voldorium releases: their build keys are listed in
+`OFFICIAL_BUILDS` at the top of `sc_lobby.py`. Any other build (a fork, a changed or development
+build) sees one made-up entry, NOT OFFICIAL, and nobody else; it is never listed, matched or
+relayed, and a challenge to the entry is declined. Forks run their own lobby with this file.
+
+**Each release:** add its key (the build prints it as "built Voldorium.exe (build <key>)") to
+`OFFICIAL_BUILDS` and deploy the server (`deploy.sh`) before publishing, or the new release's
+players are turned away. `SC_EXTRA_BUILDS=key1,key2` in the service's environment admits test
+builds; local test lobbies run with `SC_OFFICIAL_ONLY=0`.
 
 ## Usage counts
 

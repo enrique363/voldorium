@@ -322,7 +322,9 @@ keep their usual stages; only the real final battle takes place in Chaos.
 network) who are searching with the same build. Pick one to challenge; the other player sees
 your ping and accepts or declines. Players are shown as OPPONENT unless they set a nickname
 (`[net] name = ...` in `voldorium.ini`); computer names are never sent. Both players must have
-built from the same sources: the lobby only matches identical builds.
+built from the same sources: the lobby only matches identical builds. The official lobby is for official
+Voldorium releases only: changed builds and forks are shown NOT OFFICIAL and must run their own
+lobby (`port/lobby`).
 
 Online matches run without your memory card, so both players run exactly the same game. Instead,
 both players get **everything unlocked** from the start, whatever their own saves hold: every

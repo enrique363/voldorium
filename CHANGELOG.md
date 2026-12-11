@@ -2,6 +2,19 @@
 
 All builds need your own legal disc dump of SoulCalibur (USA, T-1401N, V1.000); see the README.
 
+## 1.2.5 (2026-12-11)
+
+### Fixed
+- **VSYNC ON could still tear** (enrique363/voldorium#31): VSYNC ON used adaptive VSync, which
+  shows a frame that misses the screen's refresh at once, half drawn. Offline it now uses plain
+  VSync, so a frame never tears. Online matches keep adaptive VSync, so a late frame during
+  rollback doesn't slow the match down.
+
+### Changed
+- **The online lobby is for official releases only:** builds that aren't an official Voldorium
+  release (forks, changed builds) now see only a NOT OFFICIAL entry in ONLINE VERSUS and are
+  never matched. Forks can run their own lobby with `port/lobby`.
+
 ## 1.2.4 (2026-11-30)
 
 ### Fixed

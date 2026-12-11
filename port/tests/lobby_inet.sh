@@ -4,7 +4,7 @@
 # (tests/lobby.sh). Usage: bash tests/lobby_inet.sh [direct|relay] [match seconds]
 source "$(dirname "$0")/common.sh"
 MODE=${1:-direct}
-SC_LOBBY_PORT=7200 python -I "$PORT/lobby/sc_lobby.py" > "$OUT/lobby_server.txt" 2>&1 &
+SC_LOBBY_PORT=7200 SC_OFFICIAL_ONLY=0 python -I "$PORT/lobby/sc_lobby.py" > "$OUT/lobby_server.txt" 2>&1 &
 SRV=$!
 sleep 1
 export SC_LOBBY_PORT=7200 M1_LOBBY_SERVER=127.0.0.1:7200 M1_LOBBY_LAN=0
