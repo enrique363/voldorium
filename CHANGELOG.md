@@ -2,6 +2,47 @@
 
 All builds need your own legal disc dump of SoulCalibur (USA, T-1401N, V1.000); see the README.
 
+## 1.2.6 (2026-12-18)
+
+### Added
+- **Controller vibration** (enrique363/voldorium#35): every controller now has the Dreamcast's
+  Jump Pack, so the controller rumbles in fights like on the Dreamcast, for both players and online
+  (your own controller only). `[pad] rumble` in `voldorium.ini` sets the strength in percent
+  (`100` normal, up to `200`, `0` off). The game's VIBRATION switch starts on YES at every
+  launch while it's on, even over an older save that has NO.
+- **FPS counter** (enrique363/voldorium#37): FPS COUNTER in GRAPHICS > MORE SETTINGS, or F10,
+  shows the frames per second in the top left corner (remembered in `voldorium.ini`, `[video] fps`).
+- **Lighter settings for older graphics cards** (enrique363/voldorium#38): on a new install, the
+  first start now also picks ANTI-ALIASING, and treats older cards (NVIDIA GTX 1650 and 1630,
+  GTX 1050 and 1030 and before, the MX laptop chips, AMD RX 560 and before) like integrated
+  graphics: 2X, HI-RES PICTURES OFF and TEXT ORIGINAL. Other cards get 4X as before. Settings
+  you already have are kept.
+- **A hint when the game runs slowly:** if it keeps falling behind in fights (offline), a line at
+  the bottom of the screen suggests lower ANTI-ALIASING or HI-RES PICTURES OFF, once per session
+  (`[video] slow_hint = 0` turns it off).
+- **Performance notes for bug reports:** `[debug] perf = 1` in `voldorium.ini` writes slow frames
+  (with their texture and disc work) and frame times to `m1_log.txt`.
+
+### Changed
+- **The dedicated graphics card is preferred** on PCs that also have Intel graphics: NVIDIA and AMD
+  drivers now run Voldorium on the faster card.
+- **VOLUME left the GRAPHICS menu** to make room for the FPS counter: the game's own SOUND
+  OPTIONS set music and sound effect volume, and `[audio] volume` in `voldorium.ini` still sets
+  the overall volume.
+- **More of the intro fills the screen** (enrique363/voldorium#36): the speed lines, Xianghua's
+  patterned wall and the glow behind the SoulCalibur logo are stretched to 16:9 like the
+  menu pictures (`[video] backgrounds = stretch`, the default). The framed shots (the face strips, the
+  paper screens) stay as they are.
+
+### Fixed
+- **A black flash in the intro** as the camera starts flying to the yellow horizon after the
+  Namco logo: the game skips drawing a frame or two there, and the previous picture now stays
+  on screen instead of black.
+- **The first-start build finds a newer Python next to an older one** (enrique363/voldorium#40):
+  when `py` and `python` start Python 3.9 or older but 3.10 or newer is also installed, the build
+  now uses the newer one (through the Python launcher, `py -3.12` and so on) instead of downloading
+  a portable one.
+
 ## 1.2.5 (2026-12-11)
 
 ### Fixed

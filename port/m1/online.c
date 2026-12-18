@@ -60,7 +60,7 @@ void online_menu(SH4 *c, void (*f)(SH4 *));
 #define POOL_N 6
 #define ID_BACK 21			/* TO MAIN MENU */
 /* values of the lobby's action entries (the game's own go up to 0x13) */
-enum { V_PEER = 0x40, V_CANCEL = 0x48, V_ACCEPT, V_DECLINE, V_STATUS, V_L_UPDATE, V_G_DISPLAY = 0x50, V_G_RES, V_G_AA, V_G_VSYNC, V_G_LOADING, V_G_HUD, V_G_BG, V_G_TEXT, V_G_VOLUME, V_G_MORE, V_G_UPDATE, V_G_FIRST, V_G_PORTRAITS };	/* V_STATUS: a status line (selecting it does nothing; a disabled line would show "Not available in this version.") */
+enum { V_PEER = 0x40, V_CANCEL = 0x48, V_ACCEPT, V_DECLINE, V_STATUS, V_L_UPDATE, V_G_DISPLAY = 0x50, V_G_RES, V_G_AA, V_G_VSYNC, V_G_LOADING, V_G_HUD, V_G_BG, V_G_TEXT, V_G_VOLUME, V_G_MORE, V_G_UPDATE, V_G_FIRST, V_G_PORTRAITS, V_G_FPS /* the last: the menu hook takes V_G_DISPLAY to it */ };	/* V_STATUS: a status line (selecting it does nothing; a disabled line would show "Not available in this version.") */
 
 static void put32(u32 a, u32 v) { memcpy(&sh4_ram[a & 0xffffff], &v, 4); }
 static void put16(u32 a, u16 v) { memcpy(&sh4_ram[a & 0xffffff], &v, 2); }
@@ -1029,6 +1029,8 @@ int video_text_sharp(void);
 int video_text_mode(void);
 void video_next_text(void);
 int video_portraits(void);
+int video_fps_shown(void);
+void video_next_fps(void);
 void video_next_portraits(void);
 int audio_volume(void);
 void audio_next_volume(void);
@@ -1050,10 +1052,7 @@ static void build_graphics(u32 cur)
 		static const char *const text[3] = { "TEXT HI-RES", "TEXT ORIGINAL", "TEXT SHARP" };
 		line(text[video_text_mode()], "Hi-res, original (lighter), or sharp pixels.", V_G_TEXT, 1);
 		line(video_portraits() ? "HI-RES PICTURES ON" : "HI-RES PICTURES OFF", "Portraits, menus, loading screens in detail.", V_G_PORTRAITS, 1);
-		const int vol = audio_volume();
-		if (vol)
-			snprintf(l, sizeof(l), "VOLUME %d", vol);
-		line(vol ? l : "VOLUME OFF", "Sound volume. Select to change it.", V_G_VOLUME, 1);
+		line(video_fps_shown() ? "FPS COUNTER ON" : "FPS COUNTER OFF", "Frames per second in the corner (also F10).", V_G_FPS, 1);
 		if (latest[0])
 			update_line(V_G_UPDATE);	/* in BACK's place: six lines at most (TO MAIN MENU, then
 										   GRAPHICS again, opens the first page) */
@@ -1073,7 +1072,7 @@ static void build_graphics(u32 cur)
 	line(video_vsync() ? "VSYNC ON" : "VSYNC OFF", "On: no tearing. Off: lowest input delay.", V_G_VSYNC, 1);
 	static const char *const hud[3] = { "HUD EDGES", "HUD MIDDLE", "HUD 4:3" };
 	line(hud[video_hud()], "Fight HUD: at the edges, halfway, or as in 4:3."	/* no wider than the others: text reaching the screen's sides reads as a 4:3 picture (render.c) */, V_G_HUD, 1);
-	line("MORE SETTINGS", latest[0] ? "Loading, backgrounds, text, pictures, update." : "Loading, backgrounds, text, pictures, volume.", V_G_MORE, 1);
+	line("MORE SETTINGS", latest[0] ? "Loading, backgrounds, text, pictures, update." : "Loading, backgrounds, text, pictures, FPS.", V_G_MORE, 1);
 	}
 	line("TO MAIN MENU", "", 0, 2);
 	for (int k = nlines; k < POOL_N; k++)
@@ -1106,8 +1105,8 @@ static void graphics_choose(int v)
 		video_next_text();
 	else if (v == V_G_PORTRAITS)
 		video_next_portraits();
-	else if (v == V_G_VOLUME)
-		audio_next_volume();
+	else if (v == V_G_FPS)
+		video_next_fps();
 	else if (v == V_G_UPDATE)
 		video_open_url(RELEASE_PAGE);
 	else if (v == V_G_MORE || v == V_G_FIRST)
@@ -1418,7 +1417,7 @@ void online_menu(SH4 *c, void (*f)(SH4 *))
 		c->r[0] = 0x12;
 		lobby_choose((int)v);
 	}
-	else if (slot_kind == SLOT_GRAPHICS && v >= V_G_DISPLAY && v <= V_G_PORTRAITS)
+	else if (slot_kind == SLOT_GRAPHICS && v >= V_G_DISPLAY && v <= V_G_FPS)
 	{
 		put32(cur + 0x28, 0);
 		c->r[0] = 0x12;

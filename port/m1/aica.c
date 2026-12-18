@@ -704,6 +704,7 @@ static u32 wav_bytes;
 static s16 block[2 * 1024];	/* 512-sample blocks (11.6 ms) */
 static int nblock;
 static u64 dropped, underruns;
+u64 aica_underruns(void) { return underruns; }	/* render.c: the lower-settings hint */
 
 static void wav_header(void)
 {

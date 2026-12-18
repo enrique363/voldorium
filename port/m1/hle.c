@@ -34,9 +34,11 @@ int gd_read_data(u32 lba, u32 count, u8 *dst)
 	return 1;
 }
 
+u64 gd_sectors_read, gd_reads;	/* M1_PERF=slow: disc sectors read from the image, and reads */
 static void read_sectors(u32 dest, u32 fad, u32 count)
 {
 	u8 raw[2352];
+	gd_sectors_read += count, gd_reads++;
 	for (u32 i = 0; i < count; i++, dest += 2048)
 	{
 		if (fad + i < track_fad) m1_stop("GD-ROM read before the data track");

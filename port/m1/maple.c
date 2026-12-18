@@ -18,6 +18,13 @@
  * 253-241, 200 user blocks); block writes go to the file at once. The main unit's replies say
  * the slot is occupied (sender address bit 0).
  *
+ * Jump Pack (Puru Puru Pack) in the second expansion slot of every controller present, always
+ * (netplay included: both sides see the same machine whatever their rumble setting). Its replies
+ * follow Flycast's model; the auto-stop time and the last vibration setting the game writes are
+ * kept in the rollback state. A vibration request goes to that player's game controller
+ * (video_rumble, [pad] rumble), never during a GGPO re-simulation and in netplay only for the
+ * local player.
+ *
  * Pad input: M1_PADS="frame:buttons[,frame:buttons...]" holds a button set from that maple
  * frame on (frames count controller condition requests); buttons are letters
  * a b x y s(tart) u d l r (D-pad), or "-" for none. Example: M1_PADS="600:s,610:-,900:a,905:-".
@@ -30,7 +37,7 @@
 u32 hw_reg(u32 addr);
 void hw_set(u32 addr, u32 value);
 
-enum { MFID_INPUT = 0x01000000, MFID_STORAGE = 0x02000000, MFID_LCD = 0x04000000, MFID_CLOCK = 0x08000000 };
+enum { MFID_VIBRATION = 0x00010000, MFID_INPUT = 0x01000000, MFID_STORAGE = 0x02000000, MFID_LCD = 0x04000000, MFID_CLOCK = 0x08000000 };
 enum { MDC_DEVICE_REQUEST = 1, MDC_ALL_STATUS = 2, MDC_RESET = 3, MDC_KILL = 4, MDC_GET_CONDITION = 9,
 	   MDC_GET_MEDIA_INFO = 10, MDC_BLOCK_READ = 11, MDC_BLOCK_WRITE = 12, MDC_GET_LAST_ERROR = 13,
 	   MDC_SET_CONDITION = 14 };
@@ -260,6 +267,91 @@ u32 vmu_autostart(void)
 static const u8 *in_data;
 static u32 in_len;
 static u32 in32(u32 i) { u32 v = 0; if (i * 4 + 4 <= in_len) memcpy(&v, in_data + i * 4, 4); return v; }
+
+/* ---- Jump Pack ---- */
+static struct { u32 vibset; u8 ast; u8 pad[3]; } jp[2] = { { 0, 19, { 0 } }, { 0, 19, { 0 } } };	/* rollback state */
+static u64 rumbles;
+
+static u32 jump_pack(u32 cmd, u32 port)
+{
+	static u32 seen[2];	/* the first request of each kind, per port (the log shows the game found it) */
+	if (cmd < 32 && !(seen[port & 1] & 1u << cmd))
+		seen[port & 1] |= 1u << cmd, printf("maple: Jump Pack port %c: first command %u\n", 'A' + port, cmd);
+	switch (cmd)
+	{
+	case MDC_DEVICE_REQUEST:
+	case MDC_ALL_STATUS:
+		w32(MFID_VIBRATION);
+		w32(0x00000101);
+		w32(0);
+		w32(0);
+		w8(0xff);
+		w8(0);
+		wstr("Puru Puru Pack", 30);
+		wstr("Produced By or Under License From SEGA ENTERPRISES,LTD.", 60);
+		w16(0x00c8);	/* 20 mA */
+		w16(0x0640);	/* 160 mA */
+		if (cmd == MDC_ALL_STATUS)
+		{
+			wstr("Version 1.000,1998/11/10,315-6211-AH   ,Vibration Motor:1,Fm:4 - 30Hz,Pow:7     ", 80);
+			return MDRS_STATUS_ALL;
+		}
+		return MDRS_STATUS;
+	case MDC_GET_CONDITION:	/* the last vibration set */
+		w32(MFID_VIBRATION);
+		w32(jp[port].vibset);
+		return MDRS_DATA;
+	case MDC_GET_MEDIA_INFO:	/* the motor's range */
+		w32(MFID_VIBRATION);
+		w32(0x3b07e010);
+		return MDRS_DATA;
+	case MDC_BLOCK_READ:	/* the auto-stop time */
+		w32(MFID_VIBRATION);
+		w32(0);
+		w16(2);
+		w16(jp[port].ast);
+		return MDRS_DATA;
+	case MDC_BLOCK_WRITE:
+		if (in_len > 10)
+			jp[port].ast = in_data[10];
+		return MDRS_REPLY;
+	case MDC_SET_CONDITION:
+	{
+		/* power 0-7 each way, frequency, inclination: as Flycast turns it into a strength and a time */
+		extern int m1_resim, net_local_port;
+		void video_rumble(int pad, float power, u32 ms);
+		const u32 v = jp[port].vibset = in32(1);
+		const int pos = (v >> 8) & 7, neg = (v >> 12) & 7, freq = (v >> 16) & 0xff, cnt = v & 1;
+		int inc = (v >> 24) & 0xff;
+		if (!(v & 0x8000) && !(v & 0x0800))
+			inc = 0;	/* neither inclination direction */
+		const u32 ast_ms = jp[port].ast * 250u + 250;
+		float power = (pos + neg) / 7.0f;
+		if (power > 1)
+			power = 1;
+		u32 ms = ast_ms;
+		if (freq > 0 && (!cnt || inc))
+		{
+			ms = 1000u * (inc ? (u32)inc * (u32)(pos > neg ? pos : neg) : 1) / (u32)freq;
+			if (ms > ast_ms)
+				ms = ast_ms;
+		}
+		static u32 logged;
+		if (power > 0 && ++rumbles && logged++ < 12)	/* the first few (the game also sends stops all the time) */
+			printf("maple: Jump Pack port %c: vibration %08x -> power %.2f for %u ms%s\n", 'A' + port, v, power, ms,
+				   m1_resim ? " (re-simulation)" : "");
+		if (!m1_resim && (!m1_net_active || (int)port == net_local_port))
+			video_rumble(m1_net_active ? 0 : (int)port, power, ms);	/* netplay: the local player's controller */
+		return MDRS_REPLY;
+	}
+	case MDC_RESET:
+	case MDC_KILL:
+		return MDRS_REPLY;
+	default:
+		printf("maple: Jump Pack command %u not modelled\n", cmd);
+		return MDRE_UNKNOWN;
+	}
+}
 static u32 swap32(u32 v) { return v >> 24 | (v >> 8 & 0xff00) | (v << 8 & 0xff0000) | v << 24; }
 
 static u32 vmu_cmd(u32 cmd)
@@ -373,11 +465,20 @@ void maple_dma(void)
 				for (u32 i = 0; i < outlen; i++)
 					wr8(reply + 4 + i, out[i]);
 			}
+			else if ((port == 0 || (port == 1 && (m1_net_active || video_port_b()))) && (reci & 0x1f) == 2)	/* slot 2: the Jump Pack */
+			{
+				outlen = 0;
+				const u32 resp = jump_pack(cmd, port);
+				const u32 head = resp | send << 8 | reci << 16 | (outlen / 4) << 24;
+				wr32(reply, head);
+				for (u32 i = 0; i < outlen; i++)
+					wr8(reply + 4 + i, out[i]);
+			}
 			else if ((port == 0 || (port == 1 && (m1_net_active || video_port_b()))) && main_unit)	/* port B: netplay, or a second controller */
 			{
 				outlen = 0;
 				const u32 resp = controller(cmd, port);
-				const u32 from = reci | (port == 0 && vmu_present() ? 1 : 0);	/* slot 1 occupied */
+				const u32 from = reci | (port == 0 && vmu_present() ? 1 : 0) | 2;	/* slot 1 occupied (VMU), slot 2 (Jump Pack) */
 				const u32 head = resp | send << 8 | from << 16 | (outlen / 4) << 24;
 				wr32(reply, head);
 				for (u32 i = 0; i < outlen; i++)
@@ -398,10 +499,11 @@ void maple_dma(void)
 
 void maple_report(FILE *f)
 {
-	fprintf(f, "maple: %llu DMAs, %llu controller condition requests\n", (unsigned long long)dmas,
-			(unsigned long long)conditions);
+	fprintf(f, "maple: %llu DMAs, %llu controller condition requests, %llu Jump Pack vibrations\n", (unsigned long long)dmas,
+			(unsigned long long)conditions, (unsigned long long)rumbles);
 }
 
-/* rollback state (m1/state.c): the condition count drives the M1_PADS script */
-u64 maple_state_get(void) { return conditions; }
-void maple_state_set(u64 v) { conditions = v; }
+/* rollback state (m1/state.c): the condition count drives the M1_PADS script; the Jump Packs' settings */
+u32 maple_state_size(void) { return (u32)(sizeof(conditions) + sizeof(jp)); }
+void maple_state_save(u8 *p) { memcpy(p, &conditions, sizeof(conditions)); memcpy(p + sizeof(conditions), jp, sizeof(jp)); }
+void maple_state_load(const u8 *p) { memcpy(&conditions, p, sizeof(conditions)); memcpy(jp, p + sizeof(conditions), sizeof(jp)); }

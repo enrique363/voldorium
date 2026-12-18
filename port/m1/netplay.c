@@ -37,6 +37,7 @@
 int m1_net_active;	/* a netplay session runs: Maple serves both ports from net_pads */
 int m1_resim;		/* the frame being run is a GGPO re-simulation: do not draw or pace */
 u16 net_pads[2];
+int net_local_port = -1;	/* the local player's port (0 = A) in netplay: maple.c's rumble goes to this player only */
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -320,6 +321,7 @@ static void start(void)
 		m1_stop("net: M1_NET=local_port,player(1|2),remote_ip:remote_port[,delay]");
 	if (delay < 1)
 		delay = 1;
+	net_local_port = (int)player - 1;
 	if (getenv("M1_NET_MENU_DELAY"))
 		menu_delay = atoi(getenv("M1_NET_MENU_DELAY"));
 	if (menu_delay < 1)
@@ -610,6 +612,25 @@ void netplay_hook(SH4 *c)
 		back = 0;
 		m1_net_active = 0;
 		m1_resim = 0;
+	}
+	/* The game's own VIBRATION setting (Options, Controller Setting; per player at 0x8c1f7680 +
+	   0x34 * player, 0 YES, 1 NO, NO in the disc's data and on every card saved before the port had
+	   a Jump Pack, maple.c). Offline with [pad] rumble above 0: YES until the main menu (mode 11)
+	   first runs, over the card's value, so it starts on every boot; a change in the menu then
+	   holds for that session. Online: YES on both sides every loop (the same on both); each
+	   player's [pad] rumble decides whether their own controller vibrates. */
+	{
+		int video_rumble_strength(void);
+		static int vib_boot = 1;
+		if (on)
+			wr32(0x8c1f7680u, 0), wr32(0x8c1f76b4u, 0);
+		else if (vib_boot)
+		{
+			if (rd32(0x8c24a584) == 11)
+				vib_boot = 0;
+			else if (video_rumble_strength() > 0)
+				wr32(0x8c1f7680u, 0), wr32(0x8c1f76b4u, 0);
+		}
 	}
 	if (!on)
 	{

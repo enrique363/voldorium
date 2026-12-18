@@ -30,14 +30,15 @@
 u32 hw_state_size(void);
 void hw_state_save(void *p);
 void hw_state_load(const void *p);
-u64 maple_state_get(void);
+u32 maple_state_size(void);
+void maple_state_save(u8 *p);
 u32 hle_state_size(void);
 void hle_state_save(void *p);
 void hle_state_load(const void *p);
 u32 aica_state_size(void);
 void aica_state_save(u8 *p);
 void aica_state_load(const u8 *p);
-void maple_state_set(u64 v);
+void maple_state_load(const u8 *p);
 
 typedef struct
 {
@@ -116,7 +117,7 @@ int state_timer(SH4 *c, u32 a)
 	return 1;
 }
 
-u32 state_size(void) { return ram_bytes + (u32)sizeof(SH4) + 4 + 8 + aica_state_size() + hw_state_size(); }
+u32 state_size(void) { return ram_bytes + (u32)sizeof(SH4) + 4 + maple_state_size() + aica_state_size() + hw_state_size(); }
 
 void state_save(const SH4 *c, u8 *buf)
 {
@@ -129,9 +130,8 @@ void state_save(const SH4 *c, u8 *buf)
 	buf += sizeof(SH4);
 	memcpy(buf, &timer_counter, 4);
 	buf += 4;
-	const u64 m = maple_state_get();
-	memcpy(buf, &m, 8);
-	buf += 8;
+	maple_state_save(buf);
+	buf += maple_state_size();
 	aica_state_save(buf);
 	buf += aica_state_size();
 	hw_state_save(buf);
@@ -148,10 +148,8 @@ void state_load(SH4 *c, const u8 *buf)
 	buf += sizeof(SH4);
 	memcpy(&timer_counter, buf, 4);
 	buf += 4;
-	u64 m;
-	memcpy(&m, buf, 8);
-	maple_state_set(m);
-	buf += 8;
+	maple_state_load(buf);
+	buf += maple_state_size();
 	aica_state_load(buf);
 	buf += aica_state_size();
 	hw_state_load(buf);

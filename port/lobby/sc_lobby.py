@@ -100,6 +100,7 @@ OFFICIAL_BUILDS = dict(RELEASE_BUILDS, **{
     '60887bc482e2': '1.2.2-test1', '4bd03f68dc78': '1.2.2-test2', '383f470134f4': '1.2.2-test3',
     '03fd933cfb64': '1.2.2-test4', 'bdf8c6a00ad7': '1.2.2-test5', '500ac7683a92': '1.2.2-test6',
     '92c7333cd258': '1.2.2', '3eed11f9c084': '1.2.3', '91c8137ac6d2': '1.2.4', '7e1fdadb473f': '1.2.5',
+    'dec418cce7d7': '1.2.6',
 })
 OFFICIAL_ONLY = os.environ.get('SC_OFFICIAL_ONLY', '1') != '0'
 EXTRA_BUILDS = {b for b in os.environ.get('SC_EXTRA_BUILDS', '').split(',') if BUILD_RE.match(b)}

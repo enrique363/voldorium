@@ -18,11 +18,13 @@ if "%~2"=="" (
 )
 
 rem --- Python 3.10 or newer: an installed one, else a portable one in toolchain\python. Not the
-rem     Microsoft Store Python: it keeps what it writes under AppData where the compiler cannot see it
+rem     Microsoft Store Python: it keeps what it writes under AppData where the compiler cannot see it.
+rem     The launcher by version too: py and python can default to an older Python (3.9) while a
+rem     newer one is installed beside it (issue #40)
 set "PY="
-for %%P in (py python) do (
+for %%P in ("py" "python" "py -3.14" "py -3.13" "py -3.12" "py -3.11" "py -3.10") do (
   if not defined PY (
-    %%P -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) and 'WindowsApps' not in sys.executable else 1)" >nul 2>&1 && set "PY=%%P"
+    %%~P -c "import sys; sys.exit(0 if sys.version_info >= (3, 10) and 'WindowsApps' not in sys.executable else 1)" >nul 2>&1 && set "PY=%%~P"
   )
 )
 if not defined PY if exist "toolchain\python\python.exe" set "PY=toolchain\python\python.exe"
@@ -38,7 +40,7 @@ if not defined PY (
   set "PY=toolchain\python\python.exe"
 )
 
-"%PY%" -I tools\build.py --download --only module --gdi "%~1" --module-dir "%~2" --out "%~dp0work"
+%PY% -I tools\build.py --download --only module --gdi "%~1" --module-dir "%~2" --out "%~dp0work"
 if errorlevel 1 goto failed
 echo.
 echo Finished: Voldorium starts now.

@@ -172,10 +172,14 @@ static const char *const ini_notes[][3] = {
 	{ "video", "hud", "fight HUD: 4:3 (as in the original), middle (halfway out) or edges (screen sides)" },
 	{ "video", "text", "menu and HUD text: smooth (upscaled) or sharp (the original pixels)" },
 	{ "video", "vsync", "1 on (no tearing), 0 off (lowest input delay)" },
+	{ "video", "slow_hint", "1: when the game keeps falling behind in fights, suggest lighter graphics settings once; 0: never" },
+	{ "video", "fps", "1: show the frames per second in the top left corner (F10 switches it while playing), 0: hidden" },
 	{ "audio", "enabled", "0: no sound at all (the game starts without an audio device)" },
 	{ "audio", "volume", "sound volume in percent, 0 to 200" },
 	{ "keys", "", "keyboard: SDL key names (Up, Z, Return, Left Shift...). a b x y = the Dreamcast buttons, l r = triggers" },
 	{ "pad", "", "controller shoulder buttons (lb rb) and triggers (lt rt): Dreamcast buttons a b x y l r start, joined with + for several at once (a+b)" },
+	{ "pad", "rumble", "controller vibration (the Dreamcast Jump Pack) in percent: 100 normal, 0 off, up to 200" },
+	{ "debug", "perf", "1: write performance notes to m1_log.txt (slow frames, frame times), for bug reports" },
 	{ "net", "port", "UDP port for online play (the lobby and manual connections)" },
 	{ "net", "peer", "manual connection only: the other player's address:port" },
 	{ "net", "player", "manual connection only: 1 or 2" },
@@ -261,6 +265,13 @@ static void apply_settings(void)
 	env_default("M1_BGMODE", config_get("video", "backgrounds"));
 	env_default("M1_HUD", config_get("video", "hud"));	/* edges, middle or 4:3 (render.c) */
 	env_default("M1_ARTDUMP", config_get("debug", "artdump"));
+	if ((v = config_get("video", "slow_hint")) && !atoi(v))
+		env_default("M1_SLOWHINT", "0");	/* render.c */
+	if ((v = config_get("debug", "perf")) && atoi(v))
+	{
+		env_default("M1_PERF", "slow20");	/* render.c: each frame over 20 ms, with its textures and disc reads */
+		env_default("M1_FRAMETIME", "1");	/* render.c: every 300 frames, the time between them */
+	}
 	if ((v = config_get("game", "loading")) && !strcmp(v, "fast"))
 		env_default("M1_GDINSTANT", "1");	/* hle.c */
 	if ((v = config_get("game", "unlock_all")) && atoi(v))

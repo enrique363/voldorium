@@ -35,12 +35,17 @@ together with a small native runtime that stands in for the Dreamcast hardware. 
   Hi-res text and high-res pictures are meant for PCs with a **dedicated graphics card**. Each
   picture or font is enlarged once, when it appears; on integrated graphics (most laptops) and
   the **Steam Deck** that means a pause at menus and loading screens, so we recommend playing
-  there with HI-RES PICTURES OFF and TEXT ORIGINAL. The first start picks this for you: off on
-  the Steam Deck, on integrated graphics and on graphics cards too slow for a quick test, on
-  elsewhere. It writes the result into `voldorium.ini`, and the GRAPHICS menu changes it.
+  there with HI-RES PICTURES OFF and TEXT ORIGINAL. The first start picks this for you, along
+  with ANTI-ALIASING: both off and 2X on integrated graphics, older graphics cards (a GTX 1650
+  or 1630, a GTX 1050 or 1030 and before, AMD's RX 560 and before) and cards too slow for a quick test; both off
+  and 4X on the Steam Deck; both on and 4X elsewhere. It writes the result into
+  `voldorium.ini`, and the GRAPHICS menu changes it; a setting you chose is never changed.
+  If the game keeps falling behind in fights anyway, it suggests lighter settings once at the
+  bottom of the screen (`[video] slow_hint = 0` turns that off).
 - New high resolution art for the hit level labels in Practice (`port/m1/textures`, drawn by
   `tools/hitlabels.py`).
 - **F12 takes a screenshot** (PNG at the full drawing size).
+- **F10 shows an FPS counter** in the top left corner (`[video] fps` remembers it).
 
 **Online**
 - **Online Versus** in the game's own main menu: a worldwide lobby with matchmaking, ping and
@@ -65,6 +70,8 @@ together with a small native runtime that stands in for the Dreamcast hardware. 
   player 2 for VS BATTLE; keyboard keys can be remapped in `voldorium.ini`.
 - **Customizable bumpers and triggers**: set what LB, RB, LT and RT press in `[pad]` in
   `voldorium.ini`, any Dreamcast button or several at once (`lt = a+b`).
+- **Controller vibration** (the Dreamcast Jump Pack): the controller rumbles in fights, offline and
+  online; strength or off in `[pad] rumble`.
 - **GRAPHICS menu in the game** (two pages) for every picture setting; everything else in a
   documented `voldorium.ini`.
 - **Native Windows and Linux versions**: no emulator. The game module is built once on your own
@@ -288,7 +295,10 @@ resolution; the main menu's **GRAPHICS** entry changes resolution, full screen,
 anti-aliasing, VSync and where the fight HUD sits (as in the original 4:3 game by default,
 halfway out, or at the screen's edges); its second page, **MORE SETTINGS**, has loading speed
 (original or fast), how 4:3 menu pictures fill 16:9, hi-res, original or sharp text, high-res pictures
-on or off, and the sound volume.
+on or off, and the FPS counter. Music and sound effect volume are in the game's own SOUND
+OPTIONS (OPTIONS menu); `[audio] volume` in `voldorium.ini` sets the overall volume.
+**F10** also shows or hides the FPS counter (top left corner: the frames per second actually
+shown). It's remembered in `voldorium.ini` (`[video] fps`).
 **F12** saves a screenshot (PNG, in the `screenshots` folder next to the game; Xbox Game Bar
 cannot capture the game's window). **EXIT GAME**, the last main menu entry, quits straight away. **Esc** quits too, when pressed
 twice: the first press shows "Press Esc again to quit" for two seconds.
@@ -311,6 +321,12 @@ rt = b+y
 Button names are `a b x y l r start`, joined with `+`. What each Dreamcast button does in a fight
 is set by the game's own Button Config (OPTIONS). A second controller is player 2 for VS BATTLE.
 Combinations are ordinary inputs, so they work online too.
+
+**Vibration.** Every controller has the Dreamcast's Jump Pack, so the controller rumbles when the
+game vibrates in fights, for player 1 and player 2 and online (only your own
+controller). `[pad] rumble` sets the strength in percent: `100` normal, up to `200`, `0` off.
+The game's own VIBRATION switch (OPTIONS, CONTROLLER SETTING) starts on YES at every launch while
+`rumble` is above 0, even if an older save has NO; setting it to NO there lasts until you quit.
 
 **Extra outfits.** At character select, Y and B switch between a character's 1P and 2P outfits,
 A or X picks, and holding Y while pressing A picks the third outfit, as on the Dreamcast.
@@ -349,17 +365,20 @@ closed.
 | | `resolution` | `native`, `77%`, `67%`, `59%`, `50%`, `1920x1080`, `1920x1200`... | ✓ | The size the game is drawn at, and its shape: your monitor's (from 4:3 to 16:9; wider screens get side bars), a share of it that AMD FSR 1 sharpens back up to full size (for slower PCs), or a 16:9, 16:10 or 4:3 size. |
 | | `upscale` | `fsr`, `linear` | | How a picture drawn smaller than the screen is enlarged: AMD FSR 1 (default) or plain bilinear. |
 | | `window` | `1280x720`... | | The window's size when not full screen. |
-| | `msaa` | `0`, `2`, `4`, `8` | ✓ | Anti-aliasing. |
+| | `msaa` | `0`, `2`, `4`, `8` | ✓ | Anti-aliasing. Not set: chosen at the first start for your graphics card (2 or 4). |
 | | `vsync` | `1`, `0` | ✓ | On: no tearing. Off: lowest input delay. |
+| | `fps` | `1`, `0` | ✓ | Show the frames per second in the top left corner (also F10). |
+| | `slow_hint` | `1`, `0` | | When the game keeps falling behind in fights (offline), suggest lighter graphics settings once at the bottom of the screen. |
 | | `hud` | `4:3`, `middle`, `edges` | ✓ | Where the fight HUD sits in 16:9. Only your own screen, also online. |
 | | `backgrounds` | `stretch`, `blur`, `black`, `replace` | ✓ | How 4:3 menu and loading pictures fill 16:9 (`replace`: 16:9 art from the `art16x9` folder). The Mission Battle map and Art Gallery pictures are never stretched: `stretch` gives them blurred sides. |
 | | `text` | `smooth`, `sharp` | ✓ | Menu and HUD text upscaled with smooth edges, or the original pixels (menu TEXT SHARP). |
 | | `fonts` | `1`, `0` | ✓ | Smooth text in high resolution (curved outlines, Anime4K colour; menu TEXT HI-RES), or the lighter smooth text of earlier versions (TEXT ORIGINAL). Not set: chosen at the first start for your graphics card. |
 | | `portraits` | `1`, `0` | ✓ | Character select portraits, menu and loading screen pictures enlarged in detail by Anime4K on the GPU (menu HI-RES PICTURES), or as before. Not set: chosen at the first start for your graphics card. |
 | `[audio]` | `enabled` | `1`, `0` | | `0`: no sound at all. |
-| | `volume` | `0` to `200` | ✓ | Sound volume in percent (the menu steps 0, 25, 50, 75, 100). |
+| | `volume` | `0` to `200` | | Overall sound volume in percent (music and effects separately: the game's SOUND OPTIONS). |
 | `[keys]` | `up down left right a b x y start l r` | SDL key names | | Keyboard controls (`Up`, `Z`, `Return`...). |
 | `[pad]` | `lb rb lt rt` | `l`, `r`, `a+b`... | | What a controller's shoulder buttons and triggers press: Dreamcast buttons (`a b x y l r start`), `+` for several at once. Default: L and R. |
+| | `rumble` | `0` to `200` | | Controller vibration (the Dreamcast Jump Pack) in percent: `100` normal, `0` off. |
 | `[net]` | `name` | text | | Your nickname in the Online Versus lobby (empty: OPPONENT). |
 | | `port` | `7000` | | UDP port for online play. |
 | | `delay` | frames, `2` | | Fight input delay online; rollback covers the rest. |

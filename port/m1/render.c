@@ -611,7 +611,14 @@ void video_open_url(const char *url)
 /* a GRAPHICS change also goes into this process's environment: a restart into or out of an
    online match (online.c relaunch) inherits it, and the settings file is only read where the
    environment has nothing */
+#ifdef _WIN32
+/* PCs with two graphics chips (a laptop's or a desktop's Intel graphics beside an NVIDIA or AMD
+   card): the drivers run a program that exports these on the dedicated card (issue #38) */
+__declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+#endif
 static void vsync_apply(void);
+void video_next_fps(void);
 static void setting_env(const char *name, const char *value)
 {
 #ifdef _WIN32
@@ -1371,6 +1378,8 @@ void video_poll(void)
 			{
 				video_toggle_fullscreen();	/* remembered in voldorium.ini */
 			}
+			else if (k == SDLK_F10)
+				video_next_fps();	/* the FPS counter, remembered in voldorium.ini */
 			else if (k == SDLK_F12)
 				player_shot = 1;	/* saved after the next frame (player_screenshot) */
 			else if (k == SDLK_ESCAPE && !esc_confirmed())
@@ -1400,6 +1409,36 @@ void video_poll(void)
 	b |= pad_bits(pads[0]);
 	buttons_b = pad_bits(pads[1]);
 	buttons = b;
+}
+
+/* [pad] rumble = strength in percent, 0 (off) to 200; M1_RUMBLE overrides it (tests) */
+int video_rumble_strength(void)
+{
+	static int strength = -1;
+	if (strength < 0)
+	{
+		const char *v = getenv("M1_RUMBLE");
+		if (!v)
+			v = config_get("pad", "rumble");
+		strength = v && *v ? atoi(v) : 100;
+		strength = strength < 0 ? 0 : strength > 200 ? 200 : strength;
+		printf("pad: rumble %d%%\n", strength);
+	}
+	return strength;
+}
+
+/* maple.c: the Jump Pack of player 1 (pad 0) or 2 vibrates at power 0-1 for ms milliseconds (0: stop) */
+void video_rumble(int pad, float power, u32 ms)
+{
+	const int strength = video_rumble_strength();
+	SDL_GameController *p = pads[pad & 1];
+	if (!p || !strength)
+		return;
+	float s = power * (float)strength / 100.0f;
+	if (s > 1)
+		s = 1;
+	const Uint16 lo = (Uint16)(s * 65535.0f), hi = (Uint16)(s * 49151.0f);	/* heavy motor full, light one a little less */
+	SDL_GameControllerRumble(p, lo, hi, s > 0 ? ms : 0);
 }
 
 u32 video_buttons(void) { return buttons; }
@@ -2015,15 +2054,28 @@ void video_next_portraits(void)
 /* ---- first start: HI-RES PICTURES and TEXT HI-RES for the graphics card ----------------------
  * Both are made for a dedicated graphics card: each picture or font is enlarged once, when it
  * appears, which on integrated graphics (laptops, the Steam Deck) means a pause at each menu or
- * loading screen. When voldorium.ini does not say ([video] portraits, fonts; also not set in the
- * environment), they are chosen here once and written there, so the GRAPHICS menu shows them
- * and the player's own choice is never changed:
+ * loading screen. When voldorium.ini does not say ([video] portraits, fonts, msaa; also not set
+ * in the environment), they are chosen here once and written there, so the GRAPHICS menu shows
+ * them and the player's own choice is never changed:
  *   off on the Steam Deck (its GPU, VANGOGH; Valve's board on Linux), integrated graphics by
  *   name (Intel apart from Arc A and B cards, AMD's "Radeon Graphics" and Vega APUs, software
- *   drivers), and when Anime4K takes over 40 ms on a 256x256 picture enlarged 4 times (10 ms
- *   on an RTX 4060: a card a quarter as fast still pauses only about 0.2 s per background);
- *   else on. M1_AUTOHW=deck|igpu|slow|fast (tests): that result. */
+ *   drivers), older graphics cards by name (NVIDIA's GTX 1650 and 1630 but not the 1650 SUPER,
+ *   the GTX 1050 and 1030 and before, the MX laptop chips; AMD's RX 460 to 560 and the R5 to R9 and HD cards before them: a GTX 1050
+ *   fell behind at 1080p with 8x anti-aliasing and both on, enrique363/voldorium#38), and
+ *   when Anime4K takes over 40 ms on a 256x256 picture enlarged 4 times (10 ms on an RTX
+ *   4060: a card a quarter as fast still pauses only about 0.2 s per background); else on.
+ *   Anti-aliasing: 2x there (the Steam Deck keeps 4x, as before), else 4x.
+ *   M1_AUTOHW=deck|igpu|old|slow|fast (tests): that result. */
 static int has(const char *s, const char *what) { return s && strstr(s, what) != 0; }
+/* a model number on its own: "RX 560" but not "RX 5600 XT" */
+static int has_model(const char *s, const char *model)
+{
+	const size_t n = strlen(model);
+	for (const char *p = s; p && (p = strstr(p, model)); p++)
+		if (p[n] < '0' || p[n] > '9')
+			return 1;
+	return 0;
+}
 
 static const char *weak_by_name(const char *r)
 {
@@ -2056,6 +2108,18 @@ static const char *weak_by_name(const char *r)
 	for (unsigned i = 0; i < sizeof(apu) / sizeof(apu[0]); i++)
 		if (has(r, apu[i]) && !has(r, " RX "))
 			return "integrated graphics";
+	static const char *const family[] = { "GTX 9", "GTX 7", "GTX 6", "GTX 5", "GTX 4", "GT 7", "GT 6", "GT 5", "GT 4",
+										  "GeForce MX", "Radeon R9 ", "Radeon R7 ", "Radeon R5 ", "Radeon HD " };
+	for (unsigned i = 0; i < sizeof(family) / sizeof(family[0]); i++)
+		if (has(r, family[i]))
+			return "an older graphics card";
+	/* the GTX 1650 and 1630 too (a GTX 1650 with an i5-6500 kept falling behind at 8x); not the
+	   1650 SUPER, which is a step faster */
+	static const char *const model[] = { "GTX 1650", "GTX 1630", "GTX 1050", "GTX 1030", "GT 1030", "GT 1010", "RX 460",
+										 "RX 540", "RX 550", "RX 560", "RX 640" };
+	for (unsigned i = 0; i < sizeof(model) / sizeof(model[0]); i++)
+		if (has_model(r, model[i]) && !has(r, "1650 SUPER"))
+			return "an older graphics card";
 	return 0;
 }
 
@@ -2090,11 +2154,13 @@ static void auto_quality(void)
 {
 	const int pick_pictures = !config_get("video", "portraits") && !getenv("M1_A4K");
 	const int pick_fonts = !config_get("video", "fonts") && !getenv("M1_HIFONTS") && video_text_mode() != 2;
-	if (!pick_pictures && !pick_fonts)
+	const int pick_msaa = !config_get("video", "msaa") && !getenv("M1_MSAA");
+	if (!pick_pictures && !pick_fonts && !pick_msaa)
 		return;
 	const char *r = (const char *)glGetString(GL_RENDERER);
 	const char *test = getenv("M1_AUTOHW");
-	const char *why = test ? (!strcmp(test, "deck") ? "Steam Deck" : !strcmp(test, "igpu") ? "integrated graphics" : 0) : weak_by_name(r);
+	const char *why = test ? (!strcmp(test, "deck") ? "Steam Deck" : !strcmp(test, "igpu") ? "integrated graphics"
+							  : !strcmp(test, "old") ? "an older graphics card" : 0) : weak_by_name(r);
 	char because[96];
 	if (why)
 		snprintf(because, sizeof(because), "%s", why);
@@ -2118,10 +2184,19 @@ static void auto_quality(void)
 		config_set("video", "fonts", on ? "1" : "0");
 		setting_env("M1_HIFONTS", on ? "1" : "0");
 	}
+	if (pick_msaa)
+	{
+		msaa = on || !strcmp(why, "Steam Deck") ? 4 : 2;
+		char v[8];
+		snprintf(v, sizeof(v), "%d", msaa);
+		config_set("video", "msaa", v);
+		setting_env("M1_MSAA", v);
+	}
 	config_save();
-	printf("video: first start on %s (%s): %s%s%s, change them in GRAPHICS, MORE SETTINGS\n", r ? r : "?", because,
+	printf("video: first start on %s (%s): %s%s%s%s%s, change them in GRAPHICS\n", r ? r : "?", because,
 		   pick_pictures ? (on ? "HI-RES PICTURES ON" : "HI-RES PICTURES OFF") : "", pick_pictures && pick_fonts ? ", " : "",
-		   pick_fonts ? (on ? "TEXT HI-RES" : "TEXT ORIGINAL") : "");
+		   pick_fonts ? (on ? "TEXT HI-RES" : "TEXT ORIGINAL") : "", pick_msaa && (pick_pictures || pick_fonts) ? ", " : "",
+		   pick_msaa ? (msaa == 2 ? "ANTI-ALIASING 2X" : "ANTI-ALIASING 4X") : "");
 }
 
 static float side_anchor(float cx)
@@ -2200,6 +2275,20 @@ static void wide_map(const TaCtx *c, const TaPoly *p, float *xa, float *xk, floa
 	}
 	if (p->cls == 0 && battle && !is_overlay(z0, z1))
 		return;	/* 3D sprites (particles, effects) */
+	/* the intro (game mode 71): its flat 4:3 backdrops behind the 3D (1/w below 0.02) are drawn
+	   full width, like the menu pictures, with [video] backgrounds = stretch (issue #36): the
+	   plain colour ones (2D primitives, untextured: the gradients, the speed lines, the glow
+	   behind the SoulCalibur logo) and Xianghua's patterned wall (0x8c0ef75e). The framed scenes
+	   (the face strips, the shoji screens) stay undistorted */
+	if (rd32(0x8c24a584) == 71 && z1 < 0.02f && video_backgrounds() == 2 &&
+		((p->cls == M1_2D_PRIM && !textured) || p->caller == 0x8c0ef75eu))
+	{
+		/* the glow behind the logo (0x8c063aba) is a box from x 63 to 568: widened further so
+		   it reaches both sides instead of showing its edges */
+		if (p->caller == 0x8c063abau)
+			*xk = 640.0f / (568.1f - 63.0f), *xa = 63.0f * *xk / (*xk - 1);
+		return;
+	}
 	if (p->cls == 0 && z1 < 0.01f && x0 <= 1 && x1 >= 639)
 		return;	/* far full-width backdrops of 3D scenes (the intro's skies, 1/w about 0.001)
 				   span 16:9; centred pictures at that depth (the intro's framed scenes) and
@@ -3710,10 +3799,10 @@ typedef struct
 {
 	GLuint tex;
 	int w;
-	char text[48];
+	char text[96];	/* the lower-settings hint is 76 characters */
 } Label;
-/* text 18 of 480 lines high, 8 lines above the bottom: at the right edge (right, 10 lines in)
-   or centred, at opacity a */
+/* text 18 of 480 lines high, 8 lines above the bottom: at the right edge (right 1, 10 lines in)
+   or centred (0); right 2: the top left corner, 10 lines in and 8 down; at opacity a */
 static void draw_label(Label *lb, const char *text, int rw, int rh, int right, float a)
 {
 	const u8 *font = hw_font_12x24();
@@ -3770,7 +3859,8 @@ static void draw_label(Label *lb, const char *text, int rw, int rh, int right, f
 	}
 	const float s = rh / 480.0f * 0.75f;
 	const int w = (int)(lb->w * s + 0.5f), h = (int)(24 * s + 0.5f);
-	const int x = right ? rw - (int)(10 * rh / 480.0f) - w : (rw - w) / 2, y = (int)(8 * rh / 480.0f);
+	const int x = right == 2 ? (int)(10 * rh / 480.0f) : right ? rw - (int)(10 * rh / 480.0f) - w : (rw - w) / 2;
+	const int y = right == 2 ? rh - h - (int)(8 * rh / 480.0f) : (int)(8 * rh / 480.0f);
 	const int sh = rh >= 1440 ? 3 : rh >= 720 ? 2 : 1;	/* outline width in pixels */
 	glUseProgram(label_prog);
 	glBindVertexArray(blur_vao);
@@ -3816,6 +3906,54 @@ static void draw_version(int rw, int rh)
 	draw_label(&lb, text, rw, rh, 1, 1);
 }
 
+/* FPS counter (issue #37; [video] fps = 1, M1_FPS, F10 switches it and remembers): the frames
+   actually shown per second (swaps, so a frame the display skipped or a rollback re-simulation
+   doesn't count), updated twice a second, in the top left corner. Wall-clock time: output only,
+   never the game's state. */
+static int fps_show = -1;
+static u32 fps_frames, fps_since, fps_value;
+int video_fps_shown(void)
+{
+	if (fps_show < 0)
+	{
+		const char *v = getenv("M1_FPS");
+		if (!v)
+			v = config_get("video", "fps");
+		fps_show = v && atoi(v) ? 1 : 0;
+	}
+	return fps_show;
+}
+void video_next_fps(void)
+{
+	fps_show = !video_fps_shown();
+	config_set("video", "fps", fps_show ? "1" : "0");
+	config_save();
+	setting_env("M1_FPS", fps_show ? "1" : "0");
+	fps_frames = 0, fps_since = 0, fps_value = 0;
+}
+static void fps_count(void)	/* after each swap */
+{
+	const u32 now = SDL_GetTicks();
+	if (!fps_since)
+		fps_since = now;
+	fps_frames++;
+	if (now - fps_since >= 500)
+	{
+		fps_value = (u32)(fps_frames * 1000.0 / (now - fps_since) + 0.5);
+		fps_frames = 0;
+		fps_since = now;
+	}
+}
+static void draw_fps(int rw, int rh)
+{
+	static Label lb;
+	if (!video_fps_shown() || !fps_value)
+		return;
+	char text[16];
+	snprintf(text, sizeof(text), "%u FPS", fps_value);
+	draw_label(&lb, text, rw, rh, 2, 1);
+}
+
 /* Esc quits only when pressed twice (issue #16): the first press shows "Press Esc again to quit"
    at the bottom centre for ESC_MS; a second press within that time quits (or leaves an online
    match). The game runs on meanwhile. EXIT GAME in the main menu and closing the window still
@@ -3843,6 +3981,56 @@ static void draw_esc_prompt(int rw, int rh)
 	}
 	const float a = t < ESC_MS - 400 ? 1.0f : (float)(ESC_MS - t) / 400.0f;	/* fades out at the end */
 	draw_label(&lb, "Press Esc again to quit", rw, rh, 0, a);
+}
+/* The lower-settings hint: when the game keeps falling behind in fights offline (the sound runs
+   dry: 6 audio drop-outs within 2 minutes; a GTX 1050 at 1080p with 8x anti-aliasing and the
+   hi-res options had about 10, 4x and both off about 3, an RTX 4060 none, enrique363/voldorium#38),
+   a line at the bottom of the screen for 10 s, once per run. Loading screens do not count (the
+   game holds its picture there on purpose), nor online matches (the network's waits).
+   [video] slow_hint = 0 (M1_SLOWHINT=0): never; M1_SLOWHINT=force (tests): in the first fight. */
+#define SLOW_HINT_MS 10000
+static u32 slow_hint_at;
+static void slow_hint_check(void)	/* after each swap */
+{
+	static int on = -1, shown;
+	static u64 seen;
+	static u32 when[6];
+	static unsigned n;
+	if (on < 0)
+		on = !getenv("M1_SLOWHINT") ? 1 : !strcmp(getenv("M1_SLOWHINT"), "force") ? 2 : atoi(getenv("M1_SLOWHINT")) != 0;
+	u64 aica_underruns(void);
+	extern int m1_net_active;
+	const u64 u = aica_underruns();
+	const int fight = rd32(0x8c24a584) == 1 && !m1_net_active;
+	if (u > seen && fight)
+	{
+		const u32 now = SDL_GetTicks();
+		when[n++ % 6] = now;
+		if (getenv("M1_PERF"))
+			printf("perf: audio drop-out in a fight (%u so far)\n", n);
+		if (on && !shown && n >= 6 && now - when[n % 6] < 120000)
+		{
+			shown = 1, slow_hint_at = now ? now : 1;
+			printf("video: the game fell behind 6 times within 2 minutes of fights: showing the lower-settings hint\n");
+		}
+	}
+	seen = u;
+	if (on == 2 && !shown && fight)
+		shown = 1, slow_hint_at = SDL_GetTicks() | 1;
+}
+static void draw_slow_hint(int rw, int rh)
+{
+	static Label lb;
+	if (!slow_hint_at || esc_at)	/* the Esc prompt goes in the same place */
+		return;
+	const u32 t = SDL_GetTicks() - slow_hint_at;
+	if (t >= SLOW_HINT_MS)
+	{
+		slow_hint_at = 0;
+		return;
+	}
+	const float a = t < SLOW_HINT_MS - 400 ? 1.0f : (float)(SLOW_HINT_MS - t) / 400.0f;
+	draw_label(&lb, "Running slowly? Try lower ANTI-ALIASING or HI-RES PICTURES OFF in GRAPHICS", rw, rh, 0, a);
 }
 /* M1_PERF=1: every 300 renders, the mean wall time per frame spent in the game (everything
    between two renders, pacing included unless M1_FAST) and in drawing, with the game mode */
@@ -3872,11 +4060,15 @@ static void perf_report(u64 t0, u64 t1, const TaCtx *c)
 			extern double tex_decode_ms;
 			extern u64 tex_lookups, tex_probes;
 			u32 tex_slots_used(void);
+			extern u64 gd_sectors_read, gd_reads;
+			static u64 last_sec, last_rd;
 			if (slow > 0 && g + d > slow)
-				printf("perf slow: render %llu mode %u: game %.1f ms, draw %.1f ms, %u polygons, %llu texture decodes (%.1f ms), %llu lookups %llu probes, %u slots used\n",
+				printf("perf slow: render %llu mode %u: game %.1f ms, draw %.1f ms, %u polygons, %llu texture decodes (%.1f ms), %llu lookups %llu probes, %u slots used, disc %llu reads %llu sectors\n",
 					   (unsigned long long)rendered, rd32(0x8c24a584), g, d, c ? c->np : 0,
 					   (unsigned long long)(tex_decodes() - last_dec), tex_decode_ms,
-					   (unsigned long long)tex_lookups, (unsigned long long)tex_probes, tex_slots_used());
+					   (unsigned long long)tex_lookups, (unsigned long long)tex_probes, tex_slots_used(),
+					   (unsigned long long)(gd_reads - last_rd), (unsigned long long)(gd_sectors_read - last_sec));
+			last_sec = gd_sectors_read, last_rd = gd_reads;
 			tex_decode_ms = 0;
 			tex_lookups = tex_probes = 0;
 		}
@@ -3933,6 +4125,18 @@ void render_frame(TaCtx *c)
 	extern int m1_resim;
 	if (m1_resim)
 		return;	/* GGPO re-simulation (netplay.c): not shown */
+	/* the intro (game mode 71) now and then starts a render with an empty list for a frame or
+	   two in the middle of a scene (as the camera flies to the yellow horizon after the Namco
+	   logo: renders before and after show the same sky), which flashed black. The last picture
+	   stays on screen instead, for up to 3 such renders in a row; longer runs are drawn */
+	static int empty_run;
+	if (c && c->np == 0 && rd32(0x8c24a584) == 71)
+	{
+		if (empty_run++ < 3)
+			return;
+	}
+	else
+		empty_run = 0;
 	const u64 perf_t0 = SDL_GetPerformanceCounter();
 	render_frame_draw(c);
 	gp_mark(5);
@@ -4045,6 +4249,8 @@ static void render_frame_draw(TaCtx *c)
 	if (rd32(0x8c24a584) == 11)	/* game mode 11: the main menu */
 		draw_version(rw, rh);
 	draw_esc_prompt(rw, rh);
+	draw_slow_hint(rw, rh);
+	draw_fps(rw, rh);
 	/* resolve the samples, then the screenshots read the finished picture */
 	glDisable(GL_SCISSOR_TEST);
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, frame_fbo);
@@ -4129,6 +4335,8 @@ static void render_frame_draw(TaCtx *c)
 	}
 	glBindFramebuffer(GL_FRAMEBUFFER, frame_fbo);
 	SDL_GL_SwapWindow(win);
+	fps_count();
+	slow_hint_check();
 	{
 		/* M1_FRAMETIME=1 (tests): every 300 swaps, the time between them: mean, shortest,
 		   longest, and how many took more than 1.5 frames (a frame held an extra refresh) */
