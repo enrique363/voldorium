@@ -18,10 +18,18 @@
 The server answers the game's update check (`VERSION`, 1.1.6 on) with the newest release
 (`LATEST`). It learns that release from GitHub's releases API (`api.github.com`, outbound HTTPS,
 once an hour), so the update notice needs no change per release (the build key does, see
-below). `SC_LATEST=x.y.z` in the service's environment fixes the answer instead. Releases before
-1.1.6 never ask; while a newer release exists, the player lists sent to their build keys
-(`RELEASE_BUILDS`) start with a made-up entry, UPDATE NOW (those versions can only show a name of
-up to 12 letters, as "Challenge UPDATE NOW."), and a challenge to it is declined.
+below). `SC_LATEST=x.y.z` in the service's environment fixes the answer instead.
+
+## Newest release only
+
+An official build older than the newest release (its version in `OFFICIAL_BUILDS`; a test build
+`x.y.z-testN` counts as `x.y.z`) is no longer served: its player list holds one made-up entry,
+UPDATE NOW (old versions can only show a name of up to 12 letters, as "Challenge UPDATE NOW."), a
+challenge to it is declined, and it is never listed, matched or relayed. A player already in the
+lobby is dropped at its next message once the newer release is known (within an hour of
+publishing, from GitHub). A build newer than the newest release is served, so the next release
+can be deployed and tested before it is published; so are `SC_EXTRA_BUILDS`. Matches already
+running are not cut. Local network and manual (`[net] peer`) connections don't use the lobby.
 
 ## Official releases only
 

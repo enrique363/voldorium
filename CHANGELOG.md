@@ -2,6 +2,31 @@
 
 All builds need your own legal disc dump of SoulCalibur (USA, T-1401N, V1.000); see the README.
 
+## 1.2.7 (2026-12-26)
+
+### Changed
+- **Online Versus is for the newest release only:** once a new version is out, the internet
+  lobby shows older versions just an UPDATE NOW entry, so everyone online plays the same,
+  current version. Local network and manual connections are unchanged. (This is a lobby server
+  change, so it already applies to 1.2.6 and older.)
+
+### Added
+- **CPU opponents in their main outfit** (enrique363/voldorium#44): `[game] cpu_outfit = main` in
+  `voldorium.ini` makes the CPU always wear its main outfit in Arcade, Survival and Time Attack,
+  instead of a random one of those you've unlocked. In a mirror match it takes its 2P outfit
+  when you wear the main one, so you can still tell yourselves apart, and Arcade's final Inferno
+  keeps his boss form. The default, `random`, is the original behaviour.
+- **Less flashing** (enrique363/voldorium#43): `[video] flashing = 0` in `voldorium.ini`
+  calms three effects: the round timer stays one steady colour in its last 10 seconds (instead of
+  pulsing between yellow and red up to 7 times a second), the main menu's NEW modes stay yellow
+  (instead of a new colour every frame), and soul charge fades in and out in its own colour
+  (instead of strobing 15 times a second). Only your own screen changes, so it works online too.
+  Still there: a small white spark that twinkles on the weapon during a soul charge, and its quick
+  switch from red to green.
+
+A `voldorium.ini` carried over from an older version doesn't have these two lines: add them under
+`[video]` and `[game]`.
+
 ## 1.2.6 (2026-12-18)
 
 ### Added

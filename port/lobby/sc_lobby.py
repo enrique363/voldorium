@@ -21,11 +21,13 @@ Relay, UDP 7101. A player registers with "SCR1 <token> <id>" from its game port;
 players of a match have registered, any other datagram from one is forwarded to the other.
 Nothing else is forwarded: unknown senders are dropped.
 
-Update notice. The newest release comes from SC_LATEST (x.y.z), else from GitHub's releases API,
-asked hourly. 1.1.6 and later ask for it themselves (VERSION) and say so in their menus. Releases
-before 1.1.6 never ask: when one of their builds (RELEASE_BUILDS) is in the lobby while a newer
-release exists, its player list starts with a made-up entry, UPDATE NOW (the old game can only
-show a name of up to 12 letters there, as "Challenge UPDATE NOW."); a challenge to it is declined.
+Latest release only. The newest release comes from SC_LATEST (x.y.z), else from GitHub's
+releases API, asked hourly. 1.1.6 and later ask for it themselves (VERSION) and say so in their
+menus. An official build older than the newest release (its version in OFFICIAL_BUILDS; a test
+build x.y.z-testN counts as x.y.z) is no longer served: its player list holds one made-up entry,
+UPDATE NOW (old games show names of up to 12 letters there, as "Challenge UPDATE NOW."), a
+challenge to it is declined, and it is never listed, matched or relayed. A build newer than the
+newest release (the next one, deployed before it is published) and SC_EXTRA_BUILDS are served.
 
 Official releases only. The lobby serves only the builds of official Voldorium releases
 (OFFICIAL_BUILDS, the build keys of the release tags; add each new release's key before deploying
@@ -100,7 +102,7 @@ OFFICIAL_BUILDS = dict(RELEASE_BUILDS, **{
     '60887bc482e2': '1.2.2-test1', '4bd03f68dc78': '1.2.2-test2', '383f470134f4': '1.2.2-test3',
     '03fd933cfb64': '1.2.2-test4', 'bdf8c6a00ad7': '1.2.2-test5', '500ac7683a92': '1.2.2-test6',
     '92c7333cd258': '1.2.2', '3eed11f9c084': '1.2.3', '91c8137ac6d2': '1.2.4', '7e1fdadb473f': '1.2.5',
-    'dec418cce7d7': '1.2.6',
+    'dec418cce7d7': '1.2.6', '4e1df30eb0c9': '1.2.7',
 })
 OFFICIAL_ONLY = os.environ.get('SC_OFFICIAL_ONLY', '1') != '0'
 EXTRA_BUILDS = {b for b in os.environ.get('SC_EXTRA_BUILDS', '').split(',') if BUILD_RE.match(b)}
@@ -261,9 +263,9 @@ class Server:
             time.sleep(LATEST_EVERY)
 
     def outdated(self, build):
-        """A pre-1.1.6 release build while a newer release exists."""
-        old, latest = RELEASE_BUILDS.get(build), self.latest
-        return bool(old and latest) and vtuple(old) < vtuple(latest)
+        """An official build older than the newest release (unknown newest: none is)."""
+        old, latest = OFFICIAL_BUILDS.get(build), self.latest
+        return bool(old and latest) and vtuple(old.split('-')[0]) < vtuple(latest)
 
     # ---- lobby ----
     def send(self, addr, text):
@@ -314,6 +316,16 @@ class Server:
                 self.stats.add(self.stats.lobby, 'unofficial', addr)
             elif verb == 'TO' and len(w) >= 6 and w[4] == UNOFFICIAL[0] and w[5] == 'CHAL':
                 self.send(addr, 'SCL1 FROM %s 0.0.0.0:1 DECLINE' % UNOFFICIAL[0])
+            return
+        if self.outdated(build):
+            # an older release: only the UPDATE NOW entry, and a challenge to it declined
+            if verb == 'HELLO':
+                self.send(addr, 'SCL1 LIST ' + ' '.join('%s,%s,0.0.0.0:1,-1' % n for n in NOTICE))
+                self.stats.add(self.stats.lobby, self.version_of(build), addr)
+            elif verb == 'TO' and len(w) >= 6 and w[4] in NOTICE_IDS and w[5] == 'CHAL':
+                self.send(addr, 'SCL1 FROM %s 0.0.0.0:1 DECLINE' % w[4])
+            if self.players.pop(pid, None) is not None:
+                log('leave %s (outdated)' % pid)   # in the lobby when a newer release came out
             return
         p = self.players.get(pid)
         if p is not None and (p.addr != addr or p.build != build):

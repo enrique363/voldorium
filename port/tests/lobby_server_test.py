@@ -4,8 +4,10 @@ Usage: python -I tests/lobby_server_test.py [host [port]]   (default: starts a l
 port 7200 and tests that; with a host, tests that server). Checks: both players list each other,
 a challenge reaches the other side, ACCEPT starts a match, failed punching gives a relay, and the
 relay forwards between the two registered addresses only; malformed input is ignored; a build
-that is not an official release only gets the NOT OFFICIAL entry. The fake players use build
-"test", which the local server admits with SC_EXTRA_BUILDS; a remote server must admit it too.
+that is not an official release only gets the NOT OFFICIAL entry, and an official release older than
+the newest one (1.2.5 here; the local server is told the newest is 1.2.6) only gets UPDATE NOW. The
+fake players use build "test", which the local server admits with SC_EXTRA_BUILDS; a remote server
+must admit it too.
 """
 import os
 import socket
@@ -40,7 +42,7 @@ def main():
     port = int(sys.argv[2]) if len(sys.argv) > 2 else (7100 if host else 7200)
     server = None
     if not host:
-        env = dict(os.environ, SC_LOBBY_PORT=str(port), SC_EXTRA_BUILDS='test')
+        env = dict(os.environ, SC_LOBBY_PORT=str(port), SC_EXTRA_BUILDS='test', SC_LATEST='1.2.6')
         server = subprocess.Popen([sys.executable, '-I', os.path.join(HERE, '..', 'lobby', 'sc_lobby.py')], env=env)
         time.sleep(1)
         host = '127.0.0.1'
@@ -64,6 +66,26 @@ def main():
         lst = expect(a, 'SCL1 LIST ')
         assert 'cccccccc' not in lst and 'FORK' not in lst, lst
         print('unofficial build turned away ok')
+        if server:                     # two players on 1.2.5 (outdated): never listed or matched
+            o1, o2 = sock(), sock()
+            o2.sendto(b'SCL1 7e1fdadb473f dddddddd HELLO 30 OLDTWO', lobby)
+            o1.sendto(b'SCL1 7e1fdadb473f eeeeeeee HELLO 30 OLDONE', lobby)
+            lst = expect(o1, 'SCL1 LIST ')
+            assert lst == 'SCL1 LIST fffffff0,UPDATE_NOW,0.0.0.0:1,-1', lst
+            o1.sendto(b'SCL1 7e1fdadb473f eeeeeeee TO fffffff0 CHAL OLDONE', lobby)
+            expect(o1, 'SCL1 FROM fffffff0 0.0.0.0:1 DECLINE')
+            o1.sendto(b'SCL1 7e1fdadb473f eeeeeeee TO dddddddd CHAL OLDONE', lobby)
+            o2.settimeout(1)
+            try:
+                data, _ = o2.recvfrom(2048)
+                assert not data.startswith(b'SCL1 FROM eeeeeeee'), data
+            except socket.timeout:
+                pass
+            o2.settimeout(3)
+            o2.sendto(b'SCL1 7e1fdadb473f dddddddd HELLO 30 OLDTWO', lobby)
+            lst = expect(o2, 'SCL1 LIST ')
+            assert 'eeeeeeee' not in lst, lst
+            print('outdated release turned away ok')
         a.sendto(b'SCL1 test aaaaaaaa TO bbbbbbbb CHAL ALICE', lobby)
         print('challenge ok:', expect(b, 'SCL1 FROM aaaaaaaa'))
         b.sendto(b'SCL1 test bbbbbbbb TO aaaaaaaa ACCEPT', lobby)

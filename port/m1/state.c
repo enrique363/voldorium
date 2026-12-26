@@ -285,10 +285,12 @@ static void loop_top(SH4 *c)
 }
 
 void netplay_hook(SH4 *c);
+void m1_flash_restore(void);
 void sh4_hook(SH4 *c, u32 addr)
 {
 	if (addr == 0x8c03144eu)
 	{
+		m1_flash_restore();	/* m1.c: [video] flashing = 0 leaves the state as the game had it */
 		loop_top(c);
 		netplay_hook(c);
 	}

@@ -72,6 +72,8 @@ together with a small native runtime that stands in for the Dreamcast hardware. 
   `voldorium.ini`, any Dreamcast button or several at once (`lt = a+b`).
 - **Controller vibration** (the Dreamcast Jump Pack): the controller rumbles in fights, offline and
   online; strength or off in `[pad] rumble`.
+- **CPU opponents in their main outfit** if you like (`[game] cpu_outfit = main`).
+- **Less flashing** for photosensitive players (`[video] flashing = 0`).
 - **GRAPHICS menu in the game** (two pages) for every picture setting; everything else in a
   documented `voldorium.ini`.
 - **Native Windows and Linux versions**: no emulator. The game module is built once on your own
@@ -173,7 +175,9 @@ The download holds no game code: `Voldorium.exe` is the runtime (renderer, sound
 lobby), and the game's code is made from your own disc on your PC. After you update to a new
 version, the first start rebuilds `sc_game.dll` the same way (the tools are already there).
 Everyone on the same version builds a byte-identical `sc_game.dll`, so Online Versus works
-between any two players of that version.
+between any two players of that version. The internet lobby serves only the newest release: once
+a new version is out, older ones see just an UPDATE NOW entry there until you update (local
+network and manual connections still work between two copies of the same version).
 
 To uninstall, delete the folder. Your settings and memory card are in it (`voldorium.ini`,
 `vmu_a1.bin`): keep those two files to carry them over to a new version.
@@ -183,8 +187,8 @@ From 1.1.6 on, the game says when a newer version is out: the main menu's corner
 **UPDATE TO 1.1.7** line that opens the release page in your browser (the line is in ONLINE
 VERSUS and green from 1.1.7 on). Nothing is downloaded or installed for you. The game
 asks the lobby server once per start, sending only its version number; `[game] update_check = 0`
-turns it off. Older versions see an entry named UPDATE NOW at the top of the Online Versus
-player list instead. To hear about each release by email, use **Watch > Custom > Releases** on
+turns it off. In Online Versus, an older version's player list holds only an entry named UPDATE
+NOW: the internet lobby matches the newest release only. To hear about each release by email, use **Watch > Custom > Releases** on
 this repository.
 
 ### Linux
@@ -338,14 +342,38 @@ keep their usual stages; only the real final battle takes place in Chaos.
 network) who are searching with the same build. Pick one to challenge; the other player sees
 your ping and accepts or declines. Players are shown as OPPONENT unless they set a nickname
 (`[net] name = ...` in `voldorium.ini`); computer names are never sent. Both players must have
-built from the same sources: the lobby only matches identical builds. The official lobby is for official
-Voldorium releases only: changed builds and forks are shown NOT OFFICIAL and must run their own
+built from the same sources: the lobby only matches identical builds. The official lobby is for the
+newest official Voldorium release only: older releases see just UPDATE NOW, and changed builds and forks are shown NOT OFFICIAL and must run their own
 lobby (`port/lobby`).
 
 Online matches run without your memory card, so both players run exactly the same game. Instead,
 both players get **everything unlocked** from the start, whatever their own saves hold: every
 character (two full rows at character select), stage, costume and extra mode. Nothing from an
 online match is saved to your card.
+
+### Less flashing, and CPU outfits (from 1.2.7)
+
+Both are off by default and are set in `voldorium.ini`, the text file next to `Voldorium.exe`
+(`voldorium` on Linux). Close the game, open the file in any text editor, change the line, save and
+start the game again. If your file comes from an older version and has no such line, add it right
+below the `[video]` or `[game]` heading.
+
+```ini
+[video]
+flashing = 0
+
+[game]
+cpu_outfit = main
+```
+
+- **`flashing = 0`** is for photosensitive players. The round timer stays one steady colour in its last
+  10 seconds, the main menu's NEW modes stay yellow, and soul charge fades in and out in its colour
+  instead of strobing. It changes only your own screen, so you can use it online. It doesn't remove
+  every flash in the game: during a soul charge a small white spark still twinkles on the weapon, and
+  the switch from red to green is quick.
+- **`cpu_outfit = main`** makes CPU opponents wear their main outfit in Arcade, Survival and Time
+  Attack instead of a random one. If you play the same character in the main outfit, the CPU takes
+  its 2P outfit. The final Inferno keeps his boss form.
 
 ### Settings (`voldorium.ini`)
 
@@ -360,6 +388,7 @@ closed.
 | | `loading` | `original`, `fast` | ✓ | Disc reads at the Dreamcast drive's speed, or instant; `fast` also speeds up the memory card save screen. Online is always `original`. |
 | | `vmu` | file | | The memory card (default `vmu_a1.bin` next to the game). |
 | | `unlock_all` | `0`, `1` | | `1` unlocks everything offline: characters (no NEW labels), costumes, stages, extra modes, all 338 Art Gallery pictures and every Mission Battle chapter. Added to what your memory card holds and saved on it, so it stays unlocked after setting it back to `0` (back up `vmu_a1.bin` first to keep a copy without it). |
+| | `cpu_outfit` | `random`, `main` | | `main`: CPU opponents (Arcade, Survival, Time Attack) always wear their main outfit instead of a random one; in a mirror match the CPU takes its 2P outfit when you wear the main one. Arcade's final Inferno keeps his boss form. |
 | | `update_check` | `1`, `0` | | Asks the lobby server for a newer version at the main menu (sends only the version). |
 | `[video]` | `fullscreen` | `1`, `0` | ✓ | Full screen or a window (also Alt+Enter / F11). |
 | | `resolution` | `native`, `77%`, `67%`, `59%`, `50%`, `1920x1080`, `1920x1200`... | ✓ | The size the game is drawn at, and its shape: your monitor's (from 4:3 to 16:9; wider screens get side bars), a share of it that AMD FSR 1 sharpens back up to full size (for slower PCs), or a 16:9, 16:10 or 4:3 size. |
@@ -368,6 +397,7 @@ closed.
 | | `msaa` | `0`, `2`, `4`, `8` | ✓ | Anti-aliasing. Not set: chosen at the first start for your graphics card (2 or 4). |
 | | `vsync` | `1`, `0` | ✓ | On: no tearing. Off: lowest input delay. |
 | | `fps` | `1`, `0` | ✓ | Show the frames per second in the top left corner (also F10). |
+| | `flashing` | `1`, `0` | | `0` reduces flashing for photosensitive players: the round timer (last 10 seconds) and the main menu's NEW modes stay one steady colour, and soul charge fades in and out in its colour instead of strobing. Only your own screen, also online. |
 | | `slow_hint` | `1`, `0` | | When the game keeps falling behind in fights (offline), suggest lighter graphics settings once at the bottom of the screen. |
 | | `hud` | `4:3`, `middle`, `edges` | ✓ | Where the fight HUD sits in 16:9. Only your own screen, also online. |
 | | `backgrounds` | `stretch`, `blur`, `black`, `replace` | ✓ | How 4:3 menu and loading pictures fill 16:9 (`replace`: 16:9 art from the `art16x9` folder). The Mission Battle map and Art Gallery pictures are never stretched: `stretch` gives them blurred sides. |

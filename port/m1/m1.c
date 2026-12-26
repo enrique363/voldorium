@@ -272,7 +272,126 @@ void sh4_loop_poll(SH4 *c)
 #define CHAOS_STAGE 14
 #define BOSS_TEX 0x8c2717e4u		/* the boss flames' texture table (0x8c0c1040) */
 #define BOSS_TEX_SIZE 0x400u
-static u8 orig_slot[2], orig_player[2], orig_loading, boss_slot[2], boss_player[2], in_setup;
+static u8 orig_slot[2], orig_player[2], orig_loading, boss_slot[2], boss_player[2], in_setup, in_opponent;
+
+extern int m1_net_active;	/* netplay.c */
+static int cpu_main_outfit(void)
+{
+	static int on = -1;	/* [game] cpu_outfit = main (M1_CPUOUTFIT, config.c); offline only */
+	if (on < 0)
+		on = getenv("M1_CPUOUTFIT") && !strcmp(getenv("M1_CPUOUTFIT"), "main");
+	return on && !m1_net_active;
+}
+
+/* [video] flashing = 0 (issue #43, M1_NOFLASH): flashing effects reduced for photosensitive
+   players. The round timer (hud_battle_draw 0x8c0aa4c0) pulses from yellow to red 4 to 7.5 times
+   a second in its last 10 seconds: its colour (0xffe8GG00, green from a level at 0x8c28f354 that
+   swings between 0.25 and 1) is the 5th stacked argument of text_printf_centered (0x8c0681a0,
+   called back to 0x8c0aac2c). It is drawn in one steady colour instead, only for that call: the
+   game's own state (in the rollback ranges) stays as it is, so netplay is unaffected. */
+#define TIMER_PRINT_RET 0x8c0aac2cu
+#define TIMER_STEADY 0xffe83a00u	/* the red end of the pulse (level 0.25) */
+#define ROUND_TIME_LEFT 0x8c25b7a2u	/* seconds left (s16) */
+#define ROUND_TIMED 0x8c25b848u		/* -1: no time limit */
+/* The labels of modes and items not picked yet (main menu 0x8c0f3700, 0x8c0eb340, 0x8c0e8e80) take
+   text colour "frame counter modulo 7", a new one every frame, from the division routine
+   (0x8c0fe858, called back to these addresses): one steady colour instead. */
+static const u32 CYCLE_RET[] = { 0x8c0f397a, 0x8c0f39c4, 0x8c0ec11a, 0x8c0ec1e6, 0x8c0e94d6 };
+#define CYCLE_STEADY 6	/* yellow */
+/* Soul charge tints the fighter: hue, saturation and brightness at player+0x5d00, how much at
+   +0x5d0c (rises and fades smoothly). The game (0x8c0122c0) switches the tint between the charge's
+   colour (red while charging, then green, or yellow; state 6, 7, 8 at +0x7d24) and grey every 2
+   frames, 15 flashes a second. The lighting setup (0x8c020680, r4 the player) gets the charge's
+   colour every time instead, so only the smooth rise and fade are left. Its results (the
+   fighter's lights and a colour in the model) are in the rollback state, so the game's own are
+   worked out too and put back before the next frame (m1_flash_restore, from the main loop's top):
+   the state is the same with the setting on or off, also between two players online. */
+#define LIGHTS 0x8c266ed4u
+#define LIGHT_SIZE 0x90u
+static struct TintKept { u32 light, colour; u8 data[LIGHT_SIZE + 3]; } tint_kept[2];
+typedef struct TintKept TintKept;
+static void tint_copy(u8 *to, u32 from, u32 n)
+{
+	for (u32 i = 0; i < n; i++)
+		to[i] = rd8(from + i);
+}
+void m1_flash_restore(void)
+{
+	for (int n = 0; n < 2; n++)
+	{
+		TintKept *k = &tint_kept[n];
+		if (!k->light)
+			continue;
+		for (u32 i = 0; i < LIGHT_SIZE; i++)
+			wr8(k->light + i, k->data[i]);
+		for (u32 i = 0; i < 3; i++)
+			wr8(k->colour + i, k->data[LIGHT_SIZE + i]);
+		k->light = 0;
+	}
+}
+static int no_flash(void)
+{
+	static int on = -1;
+	if (on < 0)
+		on = getenv("M1_NOFLASH") && atoi(getenv("M1_NOFLASH"));
+	return on;
+}
+
+static int flash_call(SH4 *c, u32 a, void (*f)(SH4 *))
+{
+	if (a == 0x8c0681a0u && c->pr == TIMER_PRINT_RET && no_flash())
+	{
+		const u32 arg = c->r[15] + 16, colour = rd32(arg);
+		if (rd32(ROUND_TIMED) == ~0u || (s16)rd16(ROUND_TIME_LEFT) >= 10)
+			return 0;	/* the game's own test: no time limit, or 10 seconds or more left */
+		wr32(arg, TIMER_STEADY);
+		f(c);
+		wr32(arg, colour);
+		return 1;
+	}
+	if (a == 0x8c020680u && no_flash())
+	{
+		const u32 p = c->r[4], charge = rd32(p + 0x7d24), n = (p - PLAYERS) / 0x86dc;
+		if (n > 1 || charge < 6 || charge > 8)
+			return 0;
+		TintKept *k = &tint_kept[n];
+		const u32 hue = rd32(p + 0x5d00), sat = rd32(p + 0x5d04), val = rd32(p + 0x5d08);
+		const u32 light = LIGHTS + (rd32(p + 0x5c0c) & 1) * LIGHT_SIZE, colour = rd32(p + 0x5d9c) + 0x230;
+		u8 before[LIGHT_SIZE], steady[LIGHT_SIZE + 3];
+		const SH4 regs = *c;
+		tint_copy(before, light, LIGHT_SIZE);
+		wr32(p + 0x5d00, charge == 6 ? 0 : charge == 7 ? 0x40 : 0x20);
+		wr32(p + 0x5d04, 0xff);
+		wr32(p + 0x5d08, 0xff);
+		f(c);
+		tint_copy(steady, light, LIGHT_SIZE);
+		tint_copy(steady + LIGHT_SIZE, colour, 3);
+		wr32(p + 0x5d00, hue);
+		wr32(p + 0x5d04, sat);
+		wr32(p + 0x5d08, val);
+		for (u32 i = 0; i < LIGHT_SIZE; i++)
+			wr8(light + i, before[i]);
+		*c = regs;
+		f(c);
+		k->light = light, k->colour = colour;
+		tint_copy(k->data, light, LIGHT_SIZE);
+		tint_copy(k->data + LIGHT_SIZE, colour, 3);
+		for (u32 i = 0; i < LIGHT_SIZE; i++)
+			wr8(light + i, steady[i]);
+		for (u32 i = 0; i < 3; i++)
+			wr8(colour + i, steady[LIGHT_SIZE + i]);
+		return 1;
+	}
+	if (a == 0x8c0fe858u && no_flash())
+		for (u32 i = 0; i < sizeof(CYCLE_RET) / sizeof(CYCLE_RET[0]); i++)
+			if (c->pr == CYCLE_RET[i])
+			{
+				f(c);
+				c->r[0] = CYCLE_STEADY;
+				return 1;
+			}
+	return 0;
+}
 static u32 setup_stage;
 
 static int costume_call(SH4 *c, u32 a, void (*f)(SH4 *))
@@ -334,12 +453,32 @@ static int costume_call(SH4 *c, u32 a, void (*f)(SH4 *))
 		}
 		return 1;
 	}
-	if (a == 0x8c028660u && in_setup)
+	if (a == 0x8c028660u)
 	{
-		/* inside the fight setup: Arcade, Survival and Time Attack pick the next opponent and the
-		   stage here (0x8c095060, 0x8c01de60), so this is the stage to put back (issue #30) */
+		/* the CPU opponent's setup: Arcade, Survival and Time Attack pick the next opponent and the
+		   stage here (0x8c095060, 0x8c01de60); inside the fight setup this is the stage to put back
+		   (issue #30) */
+		in_opponent = 1;
 		f(c);
-		setup_stage = rd32(STAGE);
+		in_opponent = 0;
+		if (in_setup)
+			setup_stage = rd32(STAGE);
+		return 1;
+	}
+	if (a == 0x8c01dc80u && in_opponent && cpu_main_outfit())
+	{
+		/* the CPU's outfit (issue #44): r4 the CPU player; the game picks one of the unlocked
+		   outfits at random, another than the human's in a mirror match. With [game] cpu_outfit =
+		   main it is the main one (0), or the 2P one (1) when the human wears the same character
+		   in the main outfit. The game's own pick still runs, so rand() advances as before. Arcade's
+		   boss Inferno is set after this and keeps his form. */
+		const u32 cpu = c->r[4], human = rd32(cpu + 0x5d38);
+		f(c);
+		const u32 pick = c->r[0];
+		c->r[0] = rd32(cpu + 0x5c30) == rd32(human + 0x5c30) && (rd32(human + 0x5c38) & 0xff) == 0;
+		if (getenv("M1_COSTUMELOG"))
+			printf("cpu outfit: char %u, game's pick %u, now %u (human char %u outfit %u)\n", rd32(cpu + 0x5c30), pick,
+				   c->r[0], rd32(human + 0x5c30), rd32(human + 0x5c38));
 		return 1;
 	}
 	if (a == 0x8c039d60u)
@@ -481,7 +620,7 @@ void sh4_call(SH4 *c, u32 a)
 	const u32 out = c->r[4], n = c->r[6];
 	if (a == 0x8c0f3d46u)
 		online_menu(c, f);	/* main menu: the Online Versus entry and lobby (online.c) */
-	else if (!costume_call(c, a, f))
+	else if (!costume_call(c, a, f) && !flash_call(c, a, f))
 		f(c);
 	if (a == 0x8c03a9ccu && c->r[0] == 0)
 		wide_mesh_visible(c, out, n);

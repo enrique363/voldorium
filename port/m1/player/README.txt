@@ -171,7 +171,20 @@ and ONLINE VERSUS and GRAPHICS > MORE SETTINGS have UPDATE TO 1.1.7 (in green), 
 download page in your browser.
 Nothing is downloaded or installed for you: unpack the new version and copy voldorium.ini and
 vmu_a1.bin into it. [game] update_check = 0 turns the check off. Online Versus only matches
-players of the same version.
+players of the same version, and the internet lobby only the newest one: an older version sees
+just UPDATE NOW there until you update.
+
+Less flashing, and CPU outfits
+------------------------------
+Close the game, open voldorium.ini (next to the game) in a text editor, change the line, save and
+start the game again. In a voldorium.ini from before 1.2.7 the lines are missing: add them right
+below the [video] or [game] heading.
+flashing = 0 (under [video]) is for photosensitive players: a steady round timer and main menu
+labels, and soul charge fades instead of strobing. Only your own screen, also online. Not every
+flash is gone: a small white spark on the weapon still twinkles during a soul charge, and its
+switch from red to green is quick.
+cpu_outfit = main (under [game]): CPU opponents in Arcade, Survival and Time Attack wear their
+main outfit instead of a random one.
 
 voldorium.ini
 -------------
@@ -185,6 +198,8 @@ marked * are also in the game (GRAPHICS). Edit it while the game is closed.
                       stages, extra modes, all Art Gallery pictures, all Mission Battle
                       chapters (saved on your memory card: it stays after setting it back to 0)
          update_check 1: say when a newer version is out (see Updates), 0: never ask
+         cpu_outfit   random (as in the original) or main: CPU opponents wear their main
+                      outfit (in a mirror match, the 2P one when you wear the main one)
 [video]  fullscreen * 1 full screen, 0 a window
          resolution * native (your screen's size and shape), 77%, 67%, 59% or 50% of it (upscaled
                       with AMD FSR 1), or a 16:9, 16:10 or 4:3 size such as 1920x1080
@@ -198,6 +213,8 @@ marked * are also in the game (GRAPHICS). Edit it while the game is closed.
                       for your graphics card (see Which hardware)
          portraits *  1 (high-res pictures) or 0; first start: as fonts
          vsync *      1 on, 0 off (see VSync)
+         flashing     1 as in the original, 0 reduced for photosensitive players (steady round
+                      timer and main menu labels, soul charge without strobing)
 [audio]  enabled      0: no sound at all
          volume *     percent, 0 to 200
 [keys]   up down left right a b x y start l r: keyboard keys, as SDL key names (see Controls)

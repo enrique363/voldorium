@@ -162,6 +162,7 @@ static const char *const ini_notes[][3] = {
 	{ "game", "loading", "original (as fast as the Dreamcast's drive) or fast (instant); online: always original" },
 	{ "game", "vmu", "the memory card file (default: vmu_a1.bin next to the game)" },
 	{ "game", "unlock_all", "1: everything unlocked offline: characters, costumes, stages, extra modes, every Art Gallery picture and Mission Battle chapter (kept on your memory card, even after setting it back to 0), 0: as you earn them" },
+	{ "game", "cpu_outfit", "random (as in the original) or main: CPU opponents always wear their main outfit (in a mirror match the CPU takes its 2P outfit when you wear the main one)" },
 	{ "game", "update_check", "1: ask the lobby server for a newer version at the main menu (sends only the version), 0: never" },
 	{ "video", "fullscreen", "1 full screen, 0 a window (Alt+Enter or F11 switch while playing)" },
 	{ "video", "resolution", "native (your monitor's), 77%, 67%, 59% or 50% of native (drawn smaller, sharpened back up with AMD FSR 1), or a size such as 1920x1080: the size the game is drawn at" },
@@ -174,6 +175,7 @@ static const char *const ini_notes[][3] = {
 	{ "video", "vsync", "1 on (no tearing), 0 off (lowest input delay)" },
 	{ "video", "slow_hint", "1: when the game keeps falling behind in fights, suggest lighter graphics settings once; 0: never" },
 	{ "video", "fps", "1: show the frames per second in the top left corner (F10 switches it while playing), 0: hidden" },
+	{ "video", "flashing", "1: flashing effects as in the original, 0: reduced, for photosensitive players (steady round timer and main menu labels, soul charge without strobing)" },
 	{ "audio", "enabled", "0: no sound at all (the game starts without an audio device)" },
 	{ "audio", "volume", "sound volume in percent, 0 to 200" },
 	{ "keys", "", "keyboard: SDL key names (Up, Z, Return, Left Shift...). a b x y = the Dreamcast buttons, l r = triggers" },
@@ -274,6 +276,10 @@ static void apply_settings(void)
 	}
 	if ((v = config_get("game", "loading")) && !strcmp(v, "fast"))
 		env_default("M1_GDINSTANT", "1");	/* hle.c */
+	if ((v = config_get("game", "cpu_outfit")) && !strcmp(v, "main"))
+		env_default("M1_CPUOUTFIT", "main");	/* m1.c */
+	if ((v = config_get("video", "flashing")) && !atoi(v))
+		env_default("M1_NOFLASH", "1");	/* m1.c */
 	if ((v = config_get("game", "unlock_all")) && atoi(v))
 		env_default("M1_UNLOCKALL", "1");	/* netplay.c */
 	{
